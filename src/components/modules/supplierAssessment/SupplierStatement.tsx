@@ -19,7 +19,7 @@ import SupplierReport from './SupplierReport';
 import HeaderFilter from '../livingWage/HeaderFilter';
 import { font, CONTROL_H, inputStyle, th, td, mini, card, cardTitle } from '../livingWage/ui';
 
-export type SupplierView = 'dashboard' | 'analysis' | 'asl';
+export type SupplierView = 'dashboard' | 'analysis' | 'asl' | 'report';
 
 interface Props {
   view: SupplierView;
@@ -82,6 +82,8 @@ function supplierCell(key: string, r: SupplierRow): ReactNode {
     default: return '';
   }
 }
+
+const NC_TONE: Record<string, [string, string]> = { 'Open': ['#fee2e2', '#b91c1c'], 'In Progress': ['#fef3c7', '#b45309'], 'Closed': ['#dcfce7', '#15803d'] };
 
 export default function SupplierStatement({ view, rows, audits, tables, onTable, selectedId, onSelect, onEdit, onAdd }: Props) {
   const asl   = useMemo(() => aslRows(rows), [rows]);
@@ -198,6 +200,35 @@ export default function SupplierStatement({ view, rows, audits, tables, onTable,
   const editBtn = (r: SupplierRow) => <button type="button" onClick={() => onEdit(r.id)} title="Edit supplier" style={{ background: 'none', border: 'none', color: '#2563eb', cursor: 'pointer', fontSize: 13 }}>✎</button>;
 
   // ───────── DASHBOARD ─────────
+  // ───────── SUPPLIER ASSESSMENT REPORT (sidebar → Result): pick a supplier, read its report; Print / Export are in the header ─────────
+  if (view === 'report') {
+    const pick = selectedId ? rows.find(r => r.id === selectedId) ?? null : null;
+    const siteOf = pick ? sites.find(s => s.supplierCode === pick.code) ?? null : null;
+    const sorted = [...rows].sort((a, b) => a.name.localeCompare(b.name));
+    return (
+      <div>
+        <div style={{ ...card, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <label htmlFor="sup-report-pick" style={{ fontWeight: 700, fontSize: 13, color: '#1e3a5f', fontFamily: font }}>Supplier Assessment Report</label>
+          <select id="sup-report-pick" value={selectedId ?? ''} onChange={e => onSelect(e.target.value || null)}
+            style={{ ...inputStyle, minWidth: 280, flex: '0 1 420px', height: CONTROL_H }}>
+            <option value="">— Select a supplier —</option>
+            {sorted.map(r => <option key={r.id} value={r.id}>{r.name} · {r.code}{r.category ? ` · ${r.category}` : ''}</option>)}
+          </select>
+          {pick && <>{statePill(pick.state)}
+            <button type="button" onClick={() => onEdit(pick.id)} style={{ marginLeft: 'auto', background: '#1e3a5f', color: '#fff', border: 'none', borderRadius: 7, padding: '7px 14px', fontSize: 12.5, fontWeight: 700, fontFamily: font, cursor: 'pointer' }}>✎ Edit assessment</button></>}
+        </div>
+        {pick
+          ? <>
+              <div style={{ fontSize: 11.5, color: '#64748b', fontFamily: font, margin: '-4px 2px 8px' }}>প্রিন্ট / এক্সপোর্ট (header) prints or exports this report.</div>
+              <SupplierReport row={pick} site={siteOf} today={todayIso()} />
+            </>
+          : <div style={{ ...card, textAlign: 'center', color: '#64748b', fontFamily: font, padding: 36 }}>
+              {rows.length === 0 ? 'No supplier assessment saved yet.' : 'Select a supplier above to see its assessment report.'}
+            </div>}
+      </div>
+    );
+  }
+
   if (view === 'dashboard') {
     return (
       <div>
@@ -298,9 +329,16 @@ export default function SupplierStatement({ view, rows, audits, tables, onTable,
                 case 'critical': return <span style={{ color: a.critical ? '#b91c1c' : undefined, fontWeight: a.critical ? 700 : 400 }}>{a.critical}</span>;
                 case 'major': return a.major; case 'minor': return a.minor;
                 case 'pastDue': return <span style={{ color: a.pastDue ? '#b91c1c' : undefined, fontWeight: a.pastDue ? 700 : 400 }}>{a.pastDue}</span>;
+                case 'openNc': return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 2, alignItems: 'flex-start' }}>
+                    {(['Open', 'In Progress', 'Closed'] as const).map(st => (
+                      <span key={st} style={{ padding: '0 7px', borderRadius: 9, fontSize: 10.5, fontWeight: 600, whiteSpace: 'nowrap', background: a.statusCounts[st] ? NC_TONE[st][0] : '#f1f5f9', color: a.statusCounts[st] ? NC_TONE[st][1] : '#94a3b8' }}>{st} - {a.statusCounts[st]}</span>
+                    ))}
+                  </div>
+                );
                 default: return '';
               }
-            }, rowKey: s => s.key, empty: 'No audits', minWidth: 950,
+            }, rowKey: s => s.key, empty: 'No audits', minWidth: 1020,
           })}
         </>)}
       </div>

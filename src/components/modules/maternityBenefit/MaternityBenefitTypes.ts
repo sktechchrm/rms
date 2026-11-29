@@ -7,6 +7,7 @@
 //  - Added maternityLeavenoticedDate field
 //  - MATERNITY_LEAVE_DAYS updated to 120 (law: ধারা ৪৭(৩))
 //  - MATERNITY_LEAVE_DAYS_OFFSET: 119 added (date arithmetic offset)
+//  - resolveDefaultInstallment() now returns the NEXT installment to pay (was always '' = "never auto-select")
 // ─────────────────────────────────────────────────────────────────────────────
 
 import type React from 'react';
@@ -59,8 +60,9 @@ export interface MaternityFormData {
   // Unified dropdown-selection + display-driver field (was two separate
   // fields: benefitInstallment for the dropdown, activeInstallment for
   // display — kept in sync by an effect that was itself a source of bugs).
-  // Empty string = placeholder ("কিস্তি নিশ্চিত করুন") — always the default
-  // on load, per the "always require active confirmation" rule.
+  // Empty string = nothing chosen yet. MaternityForm / maternityBenefit.tsx now fill it with the
+  // next installment to pay (resolveDefaultInstallment) as soon as the employee is eligible or a saved
+  // record is opened; the user can still pick any other installment.
   activeInstallmentType:       string;
 }
 
@@ -155,8 +157,7 @@ export const BLANK_EMPLOYEE_FIELDS: Partial<MaternityFormData> = {
   // per-installment) — starts empty; populated once an installment is
   // actually saved (or as soon as the user starts editing its fields).
   installments:              [],
-  // placeholder — কিস্তি নিশ্চিত করুন (forces active choice, replaces both
-  // the old benefitInstallment and activeInstallment fields)
+  // nothing chosen yet — filled automatically with the next installment to pay once the employee is eligible
   activeInstallmentType:     '',
 };
 
@@ -192,8 +193,7 @@ export const INITIAL_FORM_STATE: MaternityFormData = {
   // per-installment) — starts empty; populated once an installment is
   // actually saved (or as soon as the user starts editing its fields).
   installments:              [],
-  // placeholder — কিস্তি নিশ্চিত করুন (forces active choice, replaces both
-  // the old benefitInstallment and activeInstallment fields)
+  // nothing chosen yet — filled automatically with the next installment to pay once the employee is eligible
   activeInstallmentType:     '',
 };
 
@@ -207,9 +207,8 @@ export const STATIC_DATA = {
   // Dynamic: 2019 … next year (never a fixed last year).
   en_years: Array.from({ length: Math.max(2, new Date().getFullYear() - 2019 + 2) }, (_, i) => String(2019 + i)),
   benefitInstallments: [
-    // Placeholder — forces an active choice instead of silently defaulting
-    // to প্রথম কিস্তি. Empty value so it's programmatically distinguishable
-    // from a real selection.
+    // Blank placeholder (empty value) — shown only while nothing is chosen. Once the employee is eligible the
+    // form selects the next installment to pay automatically (resolveDefaultInstallment).
     { value: '',                label: 'কিস্তি নিশ্চিত করুন' },
     { value: 'প্রথম কিস্তি',    label: 'প্রথম কিস্তি (প্রসব পূর্ববর্তী ৬০ দিন)'  },
     { value: 'দ্বিতীয় কিস্তি', label: 'দ্বিতীয় কিস্তি (প্রসব পরবর্তী ৬০ দিন)' },
@@ -261,13 +260,20 @@ export function filterAvailableInstallments(
 }
 
 /**
- * Always resolves to the placeholder ('কিস্তি নিশ্চিত করুন') — per explicit
- * request, the dropdown must NEVER auto-select 1st/2nd/combined, even when
- * the next logical step seems obvious. The user always actively picks.
+ * The installment that should be selected by default = the NEXT one still to pay.
+ * Used when the employee becomes eligible (dates entered) and when a saved record is opened.
+ *   · nothing paid yet            → প্রথম কিস্তি
+ *   · 1st paid                    → দ্বিতীয় কিস্তি
+ *   · 1st+2nd combined paid       → ১ম+২য় কিস্তি
+ *   · both paid separately        → দ্বিতীয় কিস্তি (the last one, so it can still be edited)
+ * The user can always pick a different installment afterwards.
+ * (To go back to "always choose by hand", make this return '' again.)
  */
-export function resolveDefaultInstallment(installments?: MaternityInstallment[]): string {
-  void installments;                      // kept only so existing callers still compile
-  return '';
+export function resolveDefaultInstallment(installments: MaternityInstallment[] = []): string {
+  const { inst1Paid, isCombinedPaid } = getInstallmentEligibility(installments);
+  if (isCombinedPaid) return '১ম+২য় কিস্তি';
+  if (!inst1Paid) return 'প্রথম কিস্তি';
+  return 'দ্বিতীয় কিস্তি';
 }
 
 /**

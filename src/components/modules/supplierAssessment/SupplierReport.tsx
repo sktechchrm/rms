@@ -3,7 +3,7 @@
 //
 // Built from the supplier's saved assessment AND every external audit of that site in the Compliance Audit module:
 //   Executive summary  — score gauge, result, risk level (with the reasons) and the decision the evidence supports
-//   A  Supplier profile
+//   A  Supplier & audit information (two equal-height blocks)
 //   B  Audit history   — every audit, score trend, severity counts
 //   C  Findings analysis — severity, area, repeat findings, past-timeline
 //   D  Key findings    — Critical and Major NCs of the latest audit
@@ -18,10 +18,12 @@
 import { Fragment } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import {
-  isManualArea, MAX_TOTAL, SOON_DAYS, STATUS_COLORS, RATING_COLORS, RISK_COLORS, approvalLabel, formatDMY, areaName, scoreFrom, suggestedStatus,
+  isaBreakdown, MAX_TOTAL, SOON_DAYS, STATUS_COLORS, RATING_COLORS, RISK_COLORS, approvalLabel, formatDMY, areaName, scoreFrom, suggestedStatus,
 } from './types';
 import type { SupplierRow, SiteSummary, ExtAudit, ExtNc, SupplierStatus, PartScore } from './types';
 import { font } from '../livingWage/ui';
+import { AUDIT_ROUND_OPTIONS, NC_STATUS_OPTIONS } from '../complianceAudit/types';
+import type { NcStatus } from '../complianceAudit/types';
 
 const INK = '#0f172a', MUTED = '#64748b', LINE = '#e2e8f0', NAVY = '#1e3a5f';
 const exact: CSSProperties = { WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' } as CSSProperties;
@@ -117,6 +119,33 @@ const Bar = ({ label, count, total, color, w = 130 }: { label: string; count: nu
 
 const th: CSSProperties = { ...exact, textAlign: 'left', padding: '5px 7px', fontSize: 11, fontWeight: 700, background: '#f1f5f9', border: `1px solid ${LINE}`, fontFamily: font, color: NAVY };
 const td: CSSProperties = { padding: '5px 7px', fontSize: 11.5, border: `1px solid ${LINE}`, verticalAlign: 'top', fontFamily: font, ...wrap };
+const NC_TONE: Record<NcStatus, { bg: string; color: string }> = { 'Open': { bg: '#fee2e2', color: '#b91c1c' }, 'In Progress': { bg: '#fef3c7', color: '#b45309' }, 'Closed': { bg: '#dcfce7', color: '#15803d' } };
+
+/** "Open 2 · In Progress 1 · Closed 3" — one short line of coloured counts. */
+const StatusCounts = ({ counts }: { counts: Record<NcStatus, number> }) => (
+  <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
+    {NC_STATUS_OPTIONS.map(s => (
+      <span key={s} style={{ ...exact, padding: '0 7px', borderRadius: 9, fontSize: 10.5, fontWeight: 700, whiteSpace: 'nowrap', background: counts[s] ? NC_TONE[s].bg : '#f1f5f9', color: counts[s] ? NC_TONE[s].color : '#94a3b8' }}>{s} - {counts[s]}</span>
+    ))}
+  </span>
+);
+
+/** A titled two-column block (label | value, no ":"). Two of them sit side by side and always have the same height. */
+function InfoTable({ title, rows }: { title: string; rows: [string, ReactNode][] }) {
+  return (
+    <table style={{ width: '100%', height: '100%', borderCollapse: 'collapse', ...avoid }}>
+      <tbody>
+        <tr><td colSpan={2} style={{ ...th, textAlign: 'center', fontSize: 12 }}>{title}</td></tr>
+        {rows.map(([k, v]) => (
+          <tr key={k}>
+            <td style={{ ...td, ...exact, fontWeight: 700, background: '#f8fafc', width: '34%' }}>{k}</td>
+            <td style={td}>{v || '—'}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
 
 // ─── Audit evidence: executive summary + history (also used in the form) ─────
 
@@ -145,7 +174,7 @@ export function AuditEvidence({ site, status, parts, overall, compact = false }:
         <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 8, fontSize: 12 }}>
           <span><strong style={{ color: '#b91c1c' }}>{a.critical}</strong> Critical</span><span><strong style={{ color: '#c2410c' }}>{a.major}</strong> Major</span>
           <span><strong style={{ color: '#92400e' }}>{a.minor}</strong> Minor</span><span><strong style={{ color: a.pastDue ? '#b91c1c' : INK }}>{a.pastDue}</strong> past timeline</span>
-          <span><strong>{site.repeat.length}</strong> repeat</span><span><strong>{site.audits}</strong> audit{site.audits === 1 ? '' : 's'} · latest {formatDMY(a.auditDate) || '—'} {a.round && `(${a.round})`}</span>
+          <span><strong>{site.repeat.length}</strong> repeat</span><StatusCounts counts={a.statusCounts} /><span><strong>{site.audits}</strong> audit{site.audits === 1 ? '' : 's'} · latest {formatDMY(a.auditDate) || '—'} {a.round && `(${a.round})`}</span>
         </div>
       </div>
       <div style={{ flex: '0 0 auto' }}><Sparkline audits={site.history} /></div>
@@ -176,18 +205,70 @@ export function AuditEvidence({ site, status, parts, overall, compact = false }:
   );
 }
 
+// ─── ISA scorecard: the Part scores point by point (report section E and the form) ─
+
+export function IsaScorecard({ site }: { site: SiteSummary }) {
+  const a = site.latest;
+  if (!a.areas.includes('F')) {
+    return <div style={{ fontSize: 12, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 6, padding: '6px 10px', fontFamily: font }}>
+      The latest audit ({formatDMY(a.auditDate) || '—'}) did not cover the Integrated Supplier Assessment (ISA) area, so every Part takes the overall audit score ({a.score}). Audit the ISA area for a point-by-point score.
+    </div>;
+  }
+  const parts = isaBreakdown(a.ncs);
+  return (
+    <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: font }}>
+      <thead style={{ display: 'table-header-group' }}><tr><th style={{ ...th, width: 40 }}>SL</th><th style={th}>Audit criteria</th><th style={{ ...th, width: 74 }}>Method</th><th style={{ ...th, width: 50 }}>Marks</th><th style={{ ...th, width: 60 }}>Score</th><th style={{ ...th, width: '28%' }}>Evidence / remark</th></tr></thead>
+      <tbody>
+        {parts.map(p => (
+          <Fragment key={p.key}>
+            <tr style={avoid}><td colSpan={6} style={{ ...td, ...exact, background: '#f1f5f9', fontWeight: 800, color: NAVY }}>{p.label} – {p.title.replace(/^Part \d+\s*[–-]\s*/, '')}</td></tr>
+            {p.points.map(x => (
+              <tr key={x.sl} style={avoid}>
+                <td style={td}>{x.sl}</td><td style={td}>{x.point}</td><td style={td}>ISA audit</td>
+                <td style={td}>{x.marks}</td><td style={{ ...td, fontWeight: 700, color: x.nc ? '#b91c1c' : INK }}>{x.score}</td>
+                <td style={td}>{x.nc
+                  ? <><Pill text={x.nc.severity} bg={SEV_COLORS[x.nc.severity].bg} color={SEV_COLORS[x.nc.severity].color} /> {x.nc.ncId} · <Pill text={x.nc.status} bg={NC_TONE[x.nc.status].bg} color={NC_TONE[x.nc.status].color} />{x.nc.details && <div style={{ marginTop: 2 }}>{x.nc.details}</div>}</>
+                  : <span style={{ color: '#15803d' }}>No NC</span>}</td>
+              </tr>
+            ))}
+            <tr style={avoid}><td style={td} /><td style={{ ...td, fontWeight: 800 }} colSpan={2}>{p.label} total · {p.ncCount} NC{p.ncCount === 1 ? '' : 's'}</td><td style={{ ...td, fontWeight: 800 }}>{p.marks}</td><td style={{ ...td, fontWeight: 800 }}>{p.score}</td><td style={td} /></tr>
+          </Fragment>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 // ─── The full report ─────────────────────────────────────────────────────────
 
 const keyFinding = (n: ExtNc, i: number) => (
   <tr key={`${n.ncId}-${i}`} style={avoid}>
     <td style={td}>{n.ncId || '—'}</td>
-    <td style={td}>{n.area && <strong>{n.area} · </strong>}{n.point || '—'}</td>
+    <td style={td}>{n.point || '—'}</td>
     <td style={td}><Pill text={n.severity} bg={SEV_COLORS[n.severity].bg} color={SEV_COLORS[n.severity].color} /></td>
     <td style={td}>{n.details || '—'}{n.recommendation && <div style={{ color: MUTED, marginTop: 2 }}>Recommendation: {n.recommendation}</div>}</td>
     <td style={td}>{n.responsible || '—'}</td>
     <td style={{ ...td, whiteSpace: 'nowrap', color: n.overdue ? '#b91c1c' : INK, fontWeight: n.overdue ? 700 : 400 }}>{formatDMY(n.timeline) || '—'}{n.overdue && <div>past timeline</div>}</td>
+    <td style={td}><Pill text={n.status} bg={NC_TONE[n.status].bg} color={NC_TONE[n.status].color} />{n.status === 'Closed' && n.closedDate && <div style={{ marginTop: 2 }}>{formatDMY(n.closedDate)}</div>}</td>
   </tr>
 );
+
+/** Key findings grouped by auditing area (subtitle row), ISA (F) further split by its Parts — same as the Compliance Audit report. */
+function keyFindingRows(list: ExtNc[]): ReactNode[] {
+  const out: ReactNode[] = [];
+  const areas = Array.from(new Set(list.map(n => n.area))).sort((a, b) => (a || '~').localeCompare(b || '~'));
+  const titled = list.some(n => n.area);
+  areas.forEach(code => {
+    const inArea = list.filter(n => n.area === code).sort((a, b) => a.sl - b.sl);
+    if (titled) out.push(<tr key={`a-${code}`} style={avoid}><td colSpan={7} style={{ ...td, ...exact, fontWeight: 700, background: '#eef2f7', color: NAVY }}>{code ? `${code}. ${areaName(code)}` : 'Other'}</td></tr>);
+    const parts = code === 'F' ? Array.from(new Set(inArea.map(n => n.part))) : [''];
+    parts.forEach(part => {
+      if (part) out.push(<tr key={`p-${part}`} style={avoid}><td colSpan={7} style={{ ...td, ...exact, fontWeight: 700, fontStyle: 'italic', background: '#f8fafc', paddingLeft: 16 }}>{part}</td></tr>);
+      inArea.filter(n => (code === 'F' ? n.part === part : true)).forEach((n, i) => out.push(keyFinding(n, i)));
+    });
+  });
+  return out;
+}
 
 export default function SupplierReport({ row, site, today, bordered = true }: { row: SupplierRow; site: SiteSummary | null; today: string; bordered?: boolean }) {
   const sc = scoreFrom(row.overall);
@@ -220,7 +301,7 @@ export default function SupplierReport({ row, site, today, bordered = true }: { 
 
       {/* Executive summary */}
       <Section n="•" title="Executive summary">
-        {site ? <AuditEvidence site={site} status={row.status} parts={row.parts} overall={row.overall} /> : (
+        {site ? <AuditEvidence site={site} status={row.status} /> : (
           <div style={{ fontSize: 12.5, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 6, padding: '6px 10px' }}>
             No external audit of the Compliance Audit module is linked to this supplier name, so this report uses the entered assessment only. Spell the company / site name the same way in both modules.
           </div>
@@ -232,22 +313,27 @@ export default function SupplierReport({ row, site, today, bordered = true }: { 
         </div>
       </Section>
 
-      <Section n="A" title="Supplier profile">
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
-          <Kv label="Supplier" value={row.name} /><Kv label="Supplier ID" value={row.code} /><Kv label="Category" value={row.category} /><Kv label="Supplier type" value={row.businessType} />
-          <Kv label="Product / service" value={row.product} /><Kv label="Contact person" value={row.contact} /><Kv label="Mobile" value={row.phone} /><Kv label="Email" value={row.email} />
-        </div>
-        <div style={{ marginTop: 8 }}><Kv label="Factory address" value={row.address} /></div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10, marginTop: 8 }}>
-          <Kv label="Audit certifications" value={<span style={{ whiteSpace: 'pre-wrap' }}>{row.certificationList}</span>} />
-          <Kv label="Brands / buyers" value={<span style={{ whiteSpace: 'pre-wrap' }}>{row.buyerList}</span>} />
+      <Section n="A" title="Supplier & audit information">
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 8, alignItems: 'stretch' }}>
+          <InfoTable title="Supplier Information" rows={[
+            ['Supplier', row.name], ['Supplier ID', row.code], ['Category', row.category], ['Supplier type', row.businessType],
+            ['Product / service', row.product], ['Contact person', row.contact], ['Mobile', row.phone], ['Email', row.email], ['Factory address', row.address],
+          ]} />
+          <InfoTable title="Audit Information" rows={[
+            ['Latest audit date', latest ? formatDMY(latest.auditDate) : ''],
+            ['Audit round', latest ? AUDIT_ROUND_OPTIONS.map(r => <span key={r} style={{ marginRight: 12, whiteSpace: 'nowrap' }}>{latest.round === r ? '☑' : '☐'} {r}</span>) : ''],
+            ['Auditing areas', latest && latest.areas.length ? latest.areas.map(k => <div key={k} style={{ marginBottom: 2 }}>☑ <strong>{k}.</strong> {areaName(k)}</div>) : ''],
+            ['Auditors', latest?.auditors ?? ''],
+            ['Audit certifications', <span style={{ whiteSpace: 'pre-wrap' }}>{row.certificationList}</span>],
+            ['Brands / buyers', <span style={{ whiteSpace: 'pre-wrap' }}>{row.buyerList}</span>],
+          ]} />
         </div>
       </Section>
 
-      <Section n="B" split title="Audit history (Compliance Audit module — External for Supplier)">
+      <Section n="B" split title="Audit history (Integrated Supplier Assessment (ISA) — External for Supplier)">
         {!site ? <div style={{ fontSize: 12, color: MUTED }}>No audit on record.</div> : (
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead style={{ display: 'table-header-group' }}><tr>{['Date', 'Round', 'Auditors', 'Score', 'Rating', 'Critical', 'Major', 'Minor', 'Past timeline', 'Change'].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
+            <thead style={{ display: 'table-header-group' }}><tr>{['Date', 'Round', 'Auditors', 'Score', 'Rating', 'Critical', 'Major', 'Minor', 'Past timeline', 'NC status', 'Change'].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
             <tbody>
               {site.history.map((a, i) => {
                 const prev = site.history[i + 1], d = prev ? a.score - prev.score : null, rt = RATING_COLORS[a.rating] ?? { bg: '#f1f5f9', color: '#475569' };
@@ -255,7 +341,7 @@ export default function SupplierReport({ row, site, today, bordered = true }: { 
                   <tr key={a.id || i} style={avoid}>
                     <td style={{ ...td, whiteSpace: 'nowrap' }}>{formatDMY(a.auditDate) || '—'}</td><td style={td}>{a.round || '—'}</td><td style={td}>{a.auditors || '—'}</td>
                     <td style={{ ...td, fontWeight: 800 }}>{a.score}</td><td style={td}><Pill text={a.rating} bg={rt.bg} color={rt.color} /></td>
-                    <td style={td}>{a.critical}</td><td style={td}>{a.major}</td><td style={td}>{a.minor}</td><td style={td}>{a.pastDue}</td>
+                    <td style={td}>{a.critical}</td><td style={td}>{a.major}</td><td style={td}>{a.minor}</td><td style={td}>{a.pastDue}</td><td style={td}><StatusCounts counts={a.statusCounts} /></td>
                     <td style={{ ...td, fontWeight: 700, color: d === null ? MUTED : d >= 0 ? '#15803d' : '#b91c1c', whiteSpace: 'nowrap' }}>{d === null ? 'first audit' : `${d >= 0 ? '▲' : '▼'} ${Math.abs(d)}`}</td>
                   </tr>
                 );
@@ -271,7 +357,9 @@ export default function SupplierReport({ row, site, today, bordered = true }: { 
             <div>
               <div style={{ fontSize: 11.5, fontWeight: 700, color: NAVY, marginBottom: 4 }}>By severity ({totalNc} NC{totalNc === 1 ? '' : 's'})</div>
               <Bar label="Critical" count={latest.critical} total={totalNc} color="#b91c1c" /><Bar label="Major" count={latest.major} total={totalNc} color="#c2410c" /><Bar label="Minor" count={latest.minor} total={totalNc} color="#f59e0b" />
-              <div style={{ fontSize: 11.5, marginTop: 6, color: '#334155' }}>Past their timeline: <strong style={{ color: latest.pastDue ? '#b91c1c' : INK }}>{latest.pastDue}</strong></div>
+              <div style={{ fontSize: 11.5, fontWeight: 700, color: NAVY, margin: '8px 0 4px' }}>By NC status</div>
+              <Bar label="Open" count={latest.statusCounts['Open']} total={totalNc} color="#b91c1c" /><Bar label="In Progress" count={latest.statusCounts['In Progress']} total={totalNc} color="#f59e0b" /><Bar label="Closed" count={latest.statusCounts['Closed']} total={totalNc} color="#16a34a" />
+              <div style={{ fontSize: 11.5, marginTop: 6, color: '#334155' }}>Past their timeline (not closed): <strong style={{ color: latest.pastDue ? '#b91c1c' : INK }}>{latest.pastDue}</strong></div>
             </div>
             <div>
               <div style={{ fontSize: 11.5, fontWeight: 700, color: NAVY, marginBottom: 4 }}>By auditing area</div>
@@ -291,15 +379,15 @@ export default function SupplierReport({ row, site, today, bordered = true }: { 
         {!site ? <div style={{ fontSize: 12, color: MUTED }}>No audit findings available.</div> : key.length === 0 ? <div style={{ fontSize: 12.5, color: '#15803d', fontWeight: 600 }}>No Critical or Major non-compliance in the latest audit.</div> : (
           <>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead style={{ display: 'table-header-group' }}><tr>{['NC ID', 'Point', 'Severity', 'Finding', 'Responsible', 'Timeline'].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
-              <tbody>{shownKey.map(keyFinding)}</tbody>
+              <thead style={{ display: 'table-header-group' }}><tr>{['NC ID', 'Point', 'Severity', 'Finding', 'Responsible', 'Timeline', 'Status'].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
+              <tbody>{keyFindingRows(shownKey)}</tbody>
             </table>
             {key.length > shownKey.length && <div style={{ fontSize: 11, color: MUTED, marginTop: 4 }}>+ {key.length - shownKey.length} more — see the Compliance Audit record and the “Findings” sheet of the Excel export.</div>}
           </>
         )}
       </Section>
 
-      <Section n="E" split title="Assessment scorecard — 3 parts × 100 marks">
+      <Section n="E" split title="ISA scorecard — breakdown of the audit history (3 parts × 100 marks)">
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8, marginBottom: 8 }}>
           {parts.map(p => (
             <div key={p.key} style={{ ...exact, border: `1px solid ${LINE}`, borderRadius: 8, padding: '6px 10px', background: '#f8fafc', textAlign: 'center' }}>
@@ -312,28 +400,10 @@ export default function SupplierReport({ row, site, today, bordered = true }: { 
             <div style={{ fontSize: 10.5, color: MUTED, fontWeight: 600 }}>Final · {row.overall === null ? '—' : `${approvalLabel(sc.result)} · grade ${sc.grade}`}</div>
           </div>
         </div>
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead style={{ display: 'table-header-group' }}><tr><th style={{ ...th, width: 40 }}>SL</th><th style={th}>Audit criteria</th><th style={{ ...th, width: 74 }}>Method</th><th style={{ ...th, width: 50 }}>Marks</th><th style={{ ...th, width: 60 }}>Score</th><th style={{ ...th, width: '28%' }}>Evidence / remark</th></tr></thead>
-          <tbody>
-            {parts.map(p => (
-              <Fragment key={p.key}>
-                <tr style={avoid}><td colSpan={6} style={{ ...td, ...exact, background: '#f1f5f9', fontWeight: 800, color: NAVY }}>{p.title}</td></tr>
-                {p.defs.map(a => {
-                  const na = !legacy && isManualArea(a.key) && row.na[a.key];
-                  return (
-                    <tr key={a.key} style={avoid}>
-                      <td style={td}>{a.no}</td><td style={td}>{a.label}</td><td style={td}>{legacy ? 'Overall split' : isManualArea(a.key) ? 'Manual' : 'Auto'}</td>
-                      <td style={td}>{a.max}</td><td style={{ ...td, fontWeight: 700 }}>{na ? 'N/A' : row.areas[a.key] ?? '—'}</td><td style={td}>{row.remarks[a.key] || '—'}</td>
-                    </tr>
-                  );
-                })}
-                <tr style={avoid}><td style={td} /><td style={{ ...td, fontWeight: 800 }} colSpan={2}>{p.label} total{p.naCount > 0 && !legacy ? ` (N/A scaled: ${p.applicableMax} applicable marks → 100)` : ''}</td><td style={{ ...td, fontWeight: 800 }}>{p.max}</td><td style={{ ...td, fontWeight: 800 }}>{p.score ?? '—'}</td><td style={td} /></tr>
-              </Fragment>
-            ))}
-            <tr><td style={td} /><td style={{ ...td, fontWeight: 800 }} colSpan={2}>Final score = (Part 1 + Part 2 + Part 3) ÷ 3</td><td style={{ ...td, fontWeight: 800 }}>{MAX_TOTAL}</td><td style={{ ...td, fontWeight: 800 }}>{row.overall ?? '—'}</td><td style={td}>{row.overall === null ? '—' : `${approvalLabel(sc.result)} · grade ${sc.grade}`}</td></tr>
-          </tbody>
-        </table>
-        <div style={{ fontSize: 10.5, color: MUTED, marginTop: 4 }}>Part 1 is automatic: the latest Compliance Audit score spread over the criteria by their marks. Parts 2 and 3 are assessor-entered; N/A needs a written justification and the applicable criteria are scaled to 100. Older records show their saved overall score for every part.</div>
+        {site && !legacy ? <IsaScorecard site={site} /> : (
+          <div style={{ fontSize: 12, color: MUTED }}>{legacy ? 'Saved with the earlier scoring scheme — the saved overall score is shown for every Part.' : 'No audit on record — there is no ISA breakdown.'}</div>
+        )}
+        <div style={{ fontSize: 10.5, color: MUTED, marginTop: 4 }}>Every Part is automatic: 100 marks are shared over its ISA points by severity weight (Critical 10 : Major 5 : Minor 2). A point with a non-compliance in the latest audit scores 0. Final score = (Part 1 + Part 2 + Part 3) ÷ 3.</div>
       </Section>
 
       <Section n="F" title="Approval decision">
@@ -351,7 +421,7 @@ export default function SupplierReport({ row, site, today, bordered = true }: { 
           Audit score = 100 − (Critical × 10 + Major × 5 + Minor × 2); rating 90+ Good · 75+ Satisfactory · 60+ Needs Improvement · below 60 High Risk, and a Critical NC caps the rating at Needs Improvement.
           Risk — Critical: any Critical NC; High: score below 60, 3+ Major NCs or 2+ NCs past timeline; Medium: score below 75, any Major NC, any NC past timeline or any repeat finding; Low: none.
           A Critical non-compliance is a separate critical-risk condition: the supplier is not supported for “Approved” whatever the final average, until it is closed.
-          “Past timeline” means the NC's timeline date is earlier than the report date; the Compliance Audit module does not record closure of an NC.
+          “Past timeline” means the NC's timeline date is earlier than the report date and the NC is not yet Closed (NC Status is recorded in the Compliance Audit module).
           Benchmarks: ISO 9001 / 14001 / 45001 / 50001 / 22301, amfori BSCI, Sedex SMETA, SA8000, ILO Conventions, IFC EHS Guidelines, NFPA, national building and fire codes. This assessment is not an official certification or a substitute for a standard-specific audit.
         </div>
       </Section>

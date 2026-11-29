@@ -9,9 +9,11 @@
 //   - Save is DISABLED until the required fields are filled (name, joining date, delivery date, monthly wage);
 //     once enabled, a failed Save still shows the problem under each field and jumps to the first one.
 //
-// Installments: choose the installment in the form (প্রথম / দ্বিতীয় / ১ম+২য় কিস্তি) and Save — an installment that
-// already exists is UPDATED in place from the current inputs, otherwise it is added as paid. After a save the
-// Statement opens; to pay the next installment press ✎ on that row, pick the installment, and Save again.
+// Installments: the installment is chosen AUTOMATICALLY — the next one still to pay (প্রথম → দ্বিতীয়; ১ম+২য় if that was paid
+// together) as soon as the employee is eligible, and again whenever a saved record is opened (resolveDefaultInstallment).
+// You can still pick another installment by hand. Save — an installment that already exists is UPDATED in place from
+// the current inputs, otherwise it is added as paid. After a save the Statement opens; press ✎ on that row and the
+// next installment is already selected.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useState, useRef, useMemo } from 'react';
@@ -22,7 +24,7 @@ import ModuleShell from '../../shell/ModuleShell';
 import { DEFAULT_AUTHORIZATION } from '../../common/AuthorizationBlock';
 import type { AuthorizationState } from '../../common/AuthorizationBlock';
 import type { MaternityFormData, MaternityInstallment } from './MaternityBenefitTypes';
-import { getInstallmentEligibility } from './MaternityBenefitTypes';
+import { getInstallmentEligibility, resolveDefaultInstallment } from './MaternityBenefitTypes';
 import MaternityBenefitBill from './maternityBill';
 import type { MaternityBillHandle } from './maternityBill';
 import MaternityForm from './MaternityForm';
@@ -158,12 +160,17 @@ export default function MaternityBenefit() {
     return list;
   };
 
+  /**
+   * Opens a saved record in the form (or as a bill). The installment is selected for you:
+   *   · as a bill  → the installment that was paid (defaultBillInstallment)
+   *   · for editing → the NEXT installment still to pay (resolveDefaultInstallment)
+   */
   const loadRecord = (rec: Record<string, unknown>, goto: View, installment?: boolean) => {
     sheets.setEditingId(String(rec.id ?? ''));
     setShowErrors(false);
     setData(p => {
       const f = recordToForm(rec, p);
-      return installment ? { ...f, activeInstallmentType: defaultBillInstallment(f.installments) } : f;
+      return { ...f, activeInstallmentType: installment ? defaultBillInstallment(f.installments) : resolveDefaultInstallment(f.installments) };
     });
     setView(goto);
   };

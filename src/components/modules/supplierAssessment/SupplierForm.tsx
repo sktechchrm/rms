@@ -14,11 +14,11 @@
 import { useEffect, useState } from 'react';
 import {
   BUSINESS_TYPE_OPTIONS, SUPPLIER_CATEGORIES, METHOD_OPTIONS, MAX_TOTAL, AREAS, STATUS_OPTIONS, STATUS_COLORS, APPROVAL_COLORS, SOON_DAYS,
-  approvalLabel, partScores, areaScoresOf, overallOf, isManualArea, isLegacyPq, isNa, scoreFrom, suggestedStatus, expireOnOf, withStatus, daysFrom, formatDMY, todayIso, contactOf,
+  approvalLabel, partScores, overallOf, isLegacyPq, withAuditScores, autoPartScores, scoreFrom, suggestedStatus, expireOnOf, withStatus, daysFrom, formatDMY, todayIso, contactOf,
 } from './types';
 import type { SupplierData, SupplierIssues, Prequal, Approval, AssessmentMethod, SupplierStatus, FieldKey, SiteSummary } from './types';
 import { DateFieldDMY } from '../correctiveAction/CorrectiveActionForm';
-import { AuditEvidence } from './SupplierReport';
+import { AuditEvidence, IsaScorecard } from './SupplierReport';
 import { font, labelStyle, inputStyle, areaStyle, card, cardTitle, FORM_CSS } from '../livingWage/ui';
 
 interface Props {
@@ -28,9 +28,6 @@ interface Props {
   showErrors: boolean;            // true after the first failed Save
   sites: SiteSummary[];           // audited sites from the Compliance Audit sheet
   loadingSites: boolean;
-  /** Print / PDF of the assessment being filled in (the header buttons are disabled by the shell on this page). */
-  onPrint?: () => void;
-  onPDF?: () => void;
 }
 
 const dateBox = { padding: '7px 10px', fontSize: 12.5 };
@@ -52,11 +49,10 @@ const numberField = (value: number | null, onChange: (n: number | null) => void,
     style={{ ...inputStyle, ...extra }} />
 );
 
-export default function SupplierForm({ data, setData, issues, showErrors, sites, loadingSites, onPrint, onPDF }: Props) {
+export default function SupplierForm({ data, setData, issues, showErrors, sites, loadingSites }: Props) {
   const today = todayIso();
   const pq = data.prequal, ap = data.approval;
   const sc = scoreFrom(pq.overallScore);
-  const areas = areaScoresOf(pq);
   const parts = partScores(pq);
   const legacy = isLegacyPq(pq);
   const expireOn = expireOnOf(ap);
@@ -107,7 +103,7 @@ export default function SupplierForm({ data, setData, issues, showErrors, sites,
   const onPick = (key: string) => {
     if (key === '__saved') return;
     if (key === '') {
-      const next: Prequal = { ...pq, auditScore: null }; next.overallScore = overallOf(next);
+      const next: Prequal = { ...pq, auditScore: null, partAuto: [null, null, null] }; next.overallScore = overallOf(next);
       setData({ ...data, supplierName: '', address: '', contactPerson: '', phone: '', email: '', prequal: next });
       return;
     }
@@ -115,7 +111,7 @@ export default function SupplierForm({ data, setData, issues, showErrors, sites,
     if (!s) return;
     const a = s.latest, i = s.info;
     // Audit score, date and assessor come from the latest external audit (date falls back to today); Part 1 follows it automatically.
-    const next: Prequal = { ...pq, auditScore: a.score, assessmentDate: a.auditDate || today, assessedBy: i.auditorsInfo || a.auditors };
+    const next: Prequal = { ...withAuditScores(pq, a), assessmentDate: a.auditDate || today, assessedBy: i.auditorsInfo || a.auditors };
     next.overallScore = overallOf(next);
     const before = suggestedStatus(pq.overallScore, critNcs), after = suggestedStatus(next.overallScore, a.critical);
     const follow = ap.status === 'Pending' || ap.status === before;
@@ -127,7 +123,8 @@ export default function SupplierForm({ data, setData, issues, showErrors, sites,
   };
 
   const srcHint = picked ? 'Not entered in Compliance Audit' : data.supplierName ? '—' : 'Select a supplier above';
-  const auditScoreDiffers = !!picked && pq.auditScore !== picked.latest.score;
+  const autoKey = picked ? autoPartScores(picked.latest).join('|') : '';
+  const auditScoreDiffers = !!picked && (pq.auditScore !== picked.latest.score || pq.partAuto.join('|') !== autoKey);
 
   // An assessment saved before the 3-part framework opens here in the new framework (Part 1 automatic, Parts 2 and 3 manual).
   // Nothing is stored until Save; the old score stays on the saved record until then.
@@ -135,18 +132,18 @@ export default function SupplierForm({ data, setData, issues, showErrors, sites,
   useEffect(() => {
     if (!legacy) return;
     setConverted(pq.overallScore);
-    const next: Prequal = { ...pq, fw: 2, auditScore: picked?.latest.score ?? null, manual: {}, na: {}, overallScore: null };
+    const next: Prequal = { ...(picked ? withAuditScores(pq, picked.latest) : { ...pq, auditScore: null, partAuto: [null, null, null] }), fw: 2, manual: {}, na: {}, overallScore: null }; next.overallScore = overallOf(next);
     setData({ ...data, prequal: next });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [legacy]);
 
   // Part 1 must always equal the Compliance Audit score: re-sync automatically when the latest audit differs (new-format assessments only).
   useEffect(() => {
-    if (!picked || isLegacyPq(pq) || pq.auditScore === picked.latest.score) return;
-    const next: Prequal = { ...pq, auditScore: picked.latest.score }; next.overallScore = overallOf(next);
+    if (!picked || isLegacyPq(pq) || (pq.auditScore === picked.latest.score && pq.partAuto.join('|') === autoKey)) return;
+    const next: Prequal = withAuditScores(pq, picked.latest); next.overallScore = overallOf(next);
     setData({ ...data, prequal: next });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [picked?.latest.score, pq.auditScore, pq.fw]);
+  }, [picked?.latest.score, autoKey, pq.auditScore, pq.fw]);
 
   /** Failed Save → list what is wrong; each item jumps to its field. */
   const FIELD_LABELS: Record<string, string> = {
@@ -172,17 +169,6 @@ export default function SupplierForm({ data, setData, issues, showErrors, sites,
             <button key={e.field} type="button" onClick={() => jump(e.field)} title={e.message}
               style={{ background: '#fff', border: '1px solid #fca5a5', color: '#b91c1c', borderRadius: 12, padding: '2px 10px', fontSize: 11.5, fontWeight: 600, cursor: 'pointer', fontFamily: font }}>
               {FIELD_LABELS[e.field]}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {(onPrint || onPDF) && (
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginBottom: 8 }}>
-          {([['Print report', onPrint, 'ti-printer'], ['Download PDF', onPDF, 'ti-file-type-pdf']] as [string, (() => void) | undefined, string][]).filter(b => b[1]).map(([label, fn]) => (
-            <button key={label} type="button" onClick={fn} disabled={!data.supplierName} title={data.supplierName ? label : 'Select a supplier first'}
-              style={{ height: 32, padding: '0 14px', background: data.supplierName ? '#1e3a5f' : '#e2e8f0', color: data.supplierName ? '#fff' : '#94a3b8', border: 'none', borderRadius: 7, fontSize: 12.5, fontWeight: 700, fontFamily: font, cursor: data.supplierName ? 'pointer' : 'not-allowed' }}>
-              {label}
             </button>
           ))}
         </div>
@@ -277,70 +263,29 @@ export default function SupplierForm({ data, setData, issues, showErrors, sites,
             extra: picked && auditScoreDiffers
               ? <>
                   {hint(pq.auditScore === null ? `The latest audit score is ${picked.latest.score}.` : `The latest audit score is now ${picked.latest.score} (this assessment used ${pq.auditScore}).`, '#b45309')}
-                  <button type="button" onClick={() => commitPq({ auditScore: picked.latest.score }, picked.latest.critical)}
+                  <button type="button" onClick={() => commitPq({ auditScore: picked.latest.score, partAuto: autoPartScores(picked.latest) }, picked.latest.critical)}
                     style={{ marginTop: 2, background: 'none', border: 'none', padding: 0, color: '#2563eb', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: font }}>
-                    Use the audit score ({picked.latest.score})
+                    Use the latest audit ({picked.latest.score})
                   </button>
                 </>
               : pq.overallScore === null
-                ? hint(picked ? 'Calculated once Part 2 and Part 3 are marked below.' : 'Select a supplier above (Part 1 is automatic), then mark Part 2 and Part 3.')
+                ? hint('Select a supplier above — the three Part scores are calculated from its latest ISA audit.')
                 : hint(legacy ? 'Saved with the earlier scoring scheme.' : `(Part 1 ${parts[0].score ?? '—'} + Part 2 ${parts[1].score ?? '—'} + Part 3 ${parts[2].score ?? '—'}) ÷ 3`),
           })}
         </div>
 
-        <div style={{ ...cardTitle, margin: '14px 0 2px' }}>Assessment score — 3 parts × 100 marks</div>
+        <div style={{ ...cardTitle, margin: '14px 0 2px' }}>Assessment score — 3 ISA parts × 100 marks</div>
         <div style={{ fontSize: 11, color: '#64748b', fontFamily: font, marginBottom: 6 }}>
-          <strong>Part 1</strong> is <strong>automatic</strong>: it takes the latest Compliance Audit score and spreads it over the eight criteria by their marks.
-          <strong> Part 2</strong> and <strong>Part 3</strong> are <strong>manual</strong>: mark every criterion from 0 to its maximum. <strong>N/A</strong> is allowed only with a written justification in the remark — the other criteria of that part are then scaled back to 100.
-          Final score = (Part 1 + Part 2 + Part 3) ÷ 3. Support every mark with evidence (documents, records, photographs).
+          All three Parts are <strong>automatic</strong>: each Part is worth 100 marks, shared over its Integrated Supplier Assessment (ISA) points by severity weight.
+          A point that has a non-compliance in the latest audit earns 0, the others earn their marks. Final score = (Part 1 + Part 2 + Part 3) ÷ 3.
+          An audit that did not cover the ISA area gives its overall audit score to every Part.
         </div>
         {converted !== null && (
           <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '8px 10px', margin: '6px 0', fontSize: 12.5, color: '#92400e', fontFamily: font }}>
-            This assessment was saved with the earlier scoring scheme (score {converted}). It is now open in the 3-part framework: Part 1 is automatic, mark Part 2 and Part 3 below. The old score stays on the record until you Save.
+            This assessment was saved with the earlier scoring scheme (score {converted}). It is now open with the Part scores calculated from the latest ISA audit. The old score stays on the record until you Save.
           </div>
         )}
-        {parts.map(part => (
-          <div key={part.key} style={{ marginTop: 14 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', background: '#f1f5f9', borderLeft: '4px solid #1e3a5f', borderRadius: 6, padding: '6px 10px' }}>
-              <span style={{ fontSize: 13, fontWeight: 800, color: '#1e3a5f', fontFamily: font }}>{part.title} <span style={{ fontSize: 10, fontWeight: 700, color: part.auto ? '#0369a1' : '#b45309', background: part.auto ? '#f0f9ff' : '#fffbeb', borderRadius: 8, padding: '1px 6px' }}>{part.auto ? 'automatic' : 'manual'}</span></span>
-              <span style={{ fontSize: 12.5, fontWeight: 800, color: '#1e3a5f', fontFamily: font }}>{part.label} score {part.score === null ? '—' : part.score} / {part.max}</span>
-            </div>
-            {part.naCount > 0 && !legacy && hint(`${part.naCount} criterion marked N/A — the applicable marks (${part.applicableMax}) are scaled to 100.`, '#b45309')}
-            {part.extra && <div style={{ fontSize: 10.5, color: '#64748b', fontFamily: font, margin: '4px 2px 0' }}>Additional technical inspections where applicable: {part.extra.join(' · ')}.</div>}
-            {part.defs.map(a => {
-              const v = areas[a.key], manual = isManualArea(a.key) && !legacy, na = isNa(pq, a.key);
-              const pct = v === null ? 0 : (v / a.max) * 100;
-              const fk = `a_${a.key}` as FieldKey;
-              return (
-                <div key={a.key} data-field={manual ? fk : undefined} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.6fr) 150px minmax(0,1.2fr)', gap: 10, alignItems: 'start', padding: '8px 0', borderTop: '1px solid #f1f5f9' }}>
-                  <div>
-                    <div style={{ fontSize: 12.5, fontWeight: 700, color: '#1e3a5f', fontFamily: font }}>{a.no} {a.label}{manual && !na && <span style={{ color: '#dc2626' }}> *</span>}</div>
-                    <div style={{ fontSize: 10.5, color: '#64748b', fontFamily: font, marginTop: 1 }}>{a.guide}</div>
-                    <div style={{ height: 4, background: '#e2e8f0', borderRadius: 2, marginTop: 5 }}><div style={{ width: `${pct}%`, height: 4, borderRadius: 2, background: pct >= 85 ? '#16a34a' : pct >= 70 ? '#f59e0b' : '#dc2626' }} /></div>
-                    {errOf(fk) && <div role="alert" style={{ fontSize: 11.5, color: '#b91c1c', marginTop: 3, fontWeight: 600, fontFamily: font }}>{errOf(fk)}</div>}
-                  </div>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                      {manual
-                        ? (na
-                            ? <input readOnly aria-label={`${a.label} (N/A)`} value="N/A" style={readOnly} />
-                            : numberField(pq.manual[a.key] ?? null, n => commitPq({ manual: { ...pq.manual, [a.key]: n } }), a.max, `${a.label} mark (manual)`, 0.5, '0', bad(fk)))
-                        : <input readOnly aria-label={`${a.label} mark (automatic)`} value={v === null ? '' : v} placeholder="auto" style={readOnly} />}
-                      <span style={{ fontSize: 11.5, color: '#64748b', fontFamily: font, whiteSpace: 'nowrap' }}>/ {a.max}</span>
-                    </div>
-                    {manual && (
-                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 3, fontSize: 11, color: '#475569', fontFamily: font, cursor: 'pointer' }}>
-                        <input type="checkbox" checked={na} onChange={e => commitPq({ na: { ...pq.na, [a.key]: e.target.checked }, manual: { ...pq.manual, [a.key]: e.target.checked ? null : pq.manual[a.key] ?? null } })} /> N/A
-                      </label>
-                    )}
-                  </div>
-                  <input value={pq.remarks[a.key] ?? ''} onChange={e => setPq({ remarks: { ...pq.remarks, [a.key]: e.target.value } })}
-                    placeholder={na ? 'Justification for N/A (required)' : 'Evidence / remark (optional)'} aria-label={`${a.label} remark`} style={{ ...inputStyle, ...(na ? bad(fk) : {}) }} />
-                </div>
-              );
-            })}
-          </div>
-        ))}
+        {picked ? <IsaScorecard site={picked} /> : hint('Select a supplier above to see the Part scores, point by point.')}
         <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', borderTop: '2px solid #1e3a5f', paddingTop: 8, marginTop: 8, fontFamily: font }}>
           <span style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600, marginRight: 'auto' }}>{parts.map(p => `${p.label} ${p.score ?? '—'}/${p.max}`).join('  ·  ')}</span>
           <span style={{ fontSize: 12.5, color: '#475569', fontWeight: 600 }}>Final score (average)</span>

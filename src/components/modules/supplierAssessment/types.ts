@@ -15,8 +15,8 @@
 
 import * as XLSX from 'xlsx';
 import type { DbRecord } from '../../../database/DatabaseFactory';
-import { parseNcItems, parseAuditors, computeAuditScore, findPointByRef, timelineIso, areaCodeOf, AUDIT_AREAS } from '../complianceAudit/types';
-import type { Severity } from '../complianceAudit/types';
+import { parseNcItems, ncStatusCounts, parseAuditors, computeAuditScore, findPointByRef, timelineIso, areaCodeOf, AUDIT_AREAS, CHECKLIST_POINTS, suggestSeverity, SEVERITY_DEDUCTION } from '../complianceAudit/types';
+import type { Severity, NcStatus } from '../complianceAudit/types';
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -88,8 +88,8 @@ export const RATING_COLORS: Record<string, { bg: string; color: string }> = {
 };
 
 // ─── GMFSA framework: 3 parts × 100 marks → final average (0–100) ────────────
-// Part 1 – Corporate, Legal & Responsible Business Compliance: AUTOMATIC (from the latest Compliance Audit score)
-// Part 2 – Operational & Business Performance and Part 3 – Building, Electrical & Fire Safety: MANUAL (assessor)
+// All three Parts are AUTOMATIC: they are worked out from the NCs of the latest Integrated Supplier Assessment (ISA, area F) audit
+// of the Compliance Audit module — see isaBreakdown(). (An audit without the ISA area gives its overall audit score to every Part.)
 // Final score = (P1 + P2 + P3) ÷ 3.   N/A is allowed on a manual criterion only with a documented justification;
 // the applicable criteria of that part are then normalised back to 100 marks.
 
@@ -159,17 +159,52 @@ export interface PartScore extends PartDef { defs: AreaDef[]; /** always 100 */ 
 /** Part scores out of 100. Manual parts: applicable criteria are normalised to 100 when some are N/A; null until every applicable criterion is marked. */
 export function partScores(p: Prequal): PartScore[] {
   const marks = areaScoresOf(p);
-  return PARTS.map(part => {
+  const isa = !isLegacyPq(p) && p.partAuto.every(v => v !== null);      // all three Parts come from the ISA audit
+  return PARTS.map((part, idx) => {
     const defs = part.areas.map(k => AREAS.find(a => a.key === k)!);
     const na = defs.filter(a => isNa(p, a.key)), app = defs.filter(a => !isNa(p, a.key));
     const applicableMax = app.reduce((s, a) => s + a.max, 0);
     let score: number | null;
     if (isLegacyPq(p)) score = p.overallScore;
+    else if (isa) score = p.partAuto[idx];
     else if (part.auto) score = p.auditScore;
     else if (!app.length || app.some(a => marks[a.key] === null)) score = null;
     else score = round2((app.reduce((s, a) => s + (marks[a.key] ?? 0), 0) / applicableMax) * 100);
-    return { ...part, defs, max: 100, score, naCount: na.length, applicableMax };
+    return { ...part, auto: isa || part.auto, defs, max: 100, score, naCount: na.length, applicableMax };
   });
+}
+// ─── ISA breakdown: the Part scores, point by point, from the NCs of an audit ─
+export interface IsaPoint { sl: number; point: string; /** this point's share of its Part's 100 marks (by default severity) */ marks: number; /** marks earned: full when no NC was raised, 0 when there is one */ score: number; nc: ExtNc | null }
+export interface IsaPart { key: 'p1' | 'p2' | 'p3'; label: string; title: string; short: string; points: IsaPoint[]; marks: number; score: number; ncCount: number }
+const PART_KEYS = ['p1', 'p2', 'p3'] as const;
+/**
+ * Each ISA Part is worth 100 marks, shared over its points by default severity (Critical 10 : Major 5 : Minor 2).
+ * A point earns its marks when the audit raised no NC against it and 0 when it did, so the Part score is dynamic with the audit.
+ */
+export function isaBreakdown(ncs: ExtNc[]): IsaPart[] {
+  const pts = CHECKLIST_POINTS.filter(p => p.area === 'F');
+  const groups = Array.from(new Set(pts.map(p => p.group ?? '')));
+  return groups.slice(0, 3).map((g, i): IsaPart => {
+    const inPart = pts.filter(p => (p.group ?? '') === g);
+    const w = inPart.map(p => SEVERITY_DEDUCTION[suggestSeverity(p)]), W = w.reduce((a, b) => a + b, 0) || 1;
+    let used = 0;
+    const points = inPart.map((p, k): IsaPoint => {
+      const marks = k === inPart.length - 1 ? round2(100 - used) : round2((100 * w[k]) / W);
+      used += marks;
+      const nc = ncs.find(n => n.area === 'F' && n.sl === p.sl) ?? null;
+      return { sl: p.sl, point: p.point, marks, score: nc ? 0 : marks, nc };
+    });
+    const part = PARTS[i];
+    return { key: PART_KEYS[i], label: part.label, title: g || part.title, short: part.short, points, marks: 100, score: round2(points.reduce((a, b) => a + b.score, 0)), ncCount: points.filter(x => x.nc).length };
+  });
+}
+/** Part 1–3 scores for the Prequal: from the ISA points when the audit covered the ISA area, otherwise the audit score for every Part. */
+export function autoPartScores(a: ExtAudit): number[] {
+  return a.areas.includes('F') ? isaBreakdown(a.ncs).map(p => p.score) : [a.score, a.score, a.score];
+}
+/** The Prequal updated from the latest audit of a site (audit score and the three Part scores). */
+export function withAuditScores(pq: Prequal, a: ExtAudit): Prequal {
+  return { ...pq, auditScore: a.score, partAuto: autoPartScores(a) };
 }
 /** Final Overall Compliance Score = (P1 + P2 + P3) ÷ 3; null until all three parts have a score. */
 export function overallOf(p: Prequal): number | null {
@@ -201,13 +236,14 @@ export const METHOD_OPTIONS: AssessmentMethod[] = ['Desktop', 'On-site', 'Deskto
 export interface Prequal {
   assessmentDate: string; method: AssessmentMethod; assessedBy: string;
   overallScore: number | null;                // automatic: the sum of the ten areas
-  auditScore: number | null;                  // latest external audit score (/100) — Part 1 is automatic from it
+  auditScore: number | null;                  // latest external audit score (/100)
+  partAuto: (number | null)[];                // Part 1–3 scores (/100) worked out from the latest ISA audit (see isaBreakdown)
   manual: Record<string, number | null>;      // Part 2 and Part 3 criteria typed by the assessor
   na: Record<string, boolean>;                // manual criteria marked N/A (needs a remark as justification)
   fw: 1 | 2;                                  // 2 = GMFSA three-part framework; 1 = older record (overall score kept as it was)
   remarks: Record<string, string>;            // optional evidence note per area
 }
-export const blankPrequal = (): Prequal => ({ assessmentDate: '', method: 'Desktop', assessedBy: '', overallScore: null, auditScore: null, manual: {}, na: {}, fw: 2, remarks: {} });
+export const blankPrequal = (): Prequal => ({ assessmentDate: '', method: 'Desktop', assessedBy: '', overallScore: null, auditScore: null, partAuto: [null, null, null], manual: {}, na: {}, fw: 2, remarks: {} });
 
 // ─── Approval details ────────────────────────────────────────────────────────
 
@@ -260,7 +296,7 @@ function parsePrequal(raw: unknown): Prequal {
   const m = String(o.method ?? '');
   return {
     assessmentDate: String(o.assessmentDate ?? '').slice(0, 10), method: (METHOD_OPTIONS as string[]).includes(m) ? (m as AssessmentMethod) : 'Desktop',
-    assessedBy: String(o.assessedBy ?? ''), overallScore: overall, auditScore: num(o.auditScore), manual, na, fw: o.fw === 2 || overall === null ? 2 : 1, remarks,
+    assessedBy: String(o.assessedBy ?? ''), overallScore: overall, auditScore: num(o.auditScore), partAuto: [0, 1, 2].map(i => num(Array.isArray(o.partAuto) ? o.partAuto[i] : null)), manual, na, fw: o.fw === 2 || overall === null ? 2 : 1, remarks,
   };
 }
 const listFromJson = (raw: unknown, pick: (x: Record<string, unknown>) => string): string => {
@@ -467,13 +503,21 @@ export function normName(s: string): string {
 /** One non-compliance of an audit (read from the Compliance Audit record). */
 export interface ExtNc {
   ncId: string; point: string; area: string; severity: Severity; details: string; recommendation: string; responsible: string;
-  /** Timeline as ISO date ('' when none). overdue = the date has passed (the audit module does not record closure). */
+  /** Timeline as ISO date ('' when none). overdue = the date has passed AND the NC is not Closed. */
   timeline: string; overdue: boolean;
+  /** Open / In Progress / Closed (audits saved before NC Status existed count as Open) and the date it was closed. */
+  status: NcStatus; closedDate: string;
+  /** Checklist point number (orders the ISA Parts: 1–25, 26–46, 47–68). */
+  sl: number;
+  /** ISA (area F) only: the Part the point belongs to, without the "Part n –" prefix ('' for other areas). */
+  part: string;
 }
 export interface ExtAudit {
   id: string; key: string; site: string; company: string; round: string; auditDate: string; areas: string[]; auditors: string;
   score: number; rating: string; minor: number; major: number; critical: number; total: number; pastDue: number;
   byArea: Record<string, number>; refs: string[]; supplierCode: string; supplierName: string;
+  /** NCs by status (every NC of the audit). */
+  statusCounts: Record<NcStatus, number>;
   // Supplier details typed in the Compliance Audit (they fill the Supplier form)
   siteAddress: string; contactName: string; contactTitle: string; phone: string; email: string;
   auditorsInfo: string;   // "Name, Designation, Organization; …" of the auditors of this audit
@@ -523,7 +567,8 @@ export function buildExtAudits(records: DbRecord[], suppliers: SupplierRow[], to
     const byArea: Record<string, number> = {};
     const refs: string[] = [];
     filled.forEach(c => { const p = findPointByRef(c.ncRef); if (p) { byArea[p.area] = (byArea[p.area] ?? 0) + 1; refs.push(p.point); } });
-    const pastDue = filled.filter(c => { const iso = timelineIso(c.timeline, auditDate); return iso !== '' && iso < today; }).length;
+    const pastDue = filled.filter(c => { const iso = timelineIso(c.timeline, auditDate); return c.ncStatus !== 'Closed' && iso !== '' && iso < today; }).length;
+    const statusCounts = ncStatusCounts(filled);
     const match = byName.get(normName(site)) ?? byName.get(normName(company));
     const areaVals = parseJson<unknown[]>(r.auditingAreasJson, []);
     const ncs: ExtNc[] = filled.map(c => {
@@ -532,14 +577,16 @@ export function buildExtAudits(records: DbRecord[], suppliers: SupplierRow[], to
         ncId: c.ncId, point: p ? p.point : c.ncRef.trim(), area: p?.area ?? '', severity: (c.severity || 'Minor') as Severity,
         details: c.detailsOfNonCompliance.trim(), recommendation: c.preventiveCorrectiveActions.trim(),
         responsible: [c.responsiblePersonName, c.agreedByManagement].map(x => String(x ?? '').trim()).filter(Boolean).join(' — '),
-        timeline: iso, overdue: iso !== '' && iso < today,
+        timeline: iso, overdue: c.ncStatus !== 'Closed' && iso !== '' && iso < today,
+        sl: p?.sl ?? 0, status: c.ncStatus ?? 'Open', closedDate: c.ncStatus === 'Closed' ? (c.ncStatusDate ?? '') : '',
+        part: p?.area === 'F' ? (p.group ?? '').replace(/^Part\s*\d+\s*[–-]\s*/, '') : '',
       };
     });
     out.push({
       id: String(r.id ?? ''), key: normName(site || company), site: site || company || '—', company, round: String(r.auditRound ?? ''), auditDate,
       areas: Array.from(new Set((Array.isArray(areaVals) ? areaVals : []).map(v => areaCodeOf(String(v))).filter(Boolean))).sort(),
       auditors: parseAuditors(r.auditorsJson).map(a => a.name).filter(Boolean).join(', '),
-      score: sc.score, rating: sc.rating, minor: sc.minor, major: sc.major, critical: sc.critical, total: sc.total, pastDue, byArea, refs,
+      score: sc.score, rating: sc.rating, minor: sc.minor, major: sc.major, critical: sc.critical, total: sc.total, pastDue, byArea, refs, statusCounts,
       supplierCode: match?.code ?? '', supplierName: match?.name ?? '',
       siteAddress: g('siteAddress'),
       contactName: g('siteContactName'),
@@ -624,6 +671,7 @@ export const SITE_COLS: ColDef<SiteSummary>[] = [
   { key: 'major', label: 'Major', value: r => r.latest.major },
   { key: 'minor', label: 'Minor', value: r => r.latest.minor },
   { key: 'pastDue', label: 'Past timeline', value: r => r.latest.pastDue },
+  { key: 'openNc', label: 'NC status', value: r => r.latest.statusCounts['Open'] + r.latest.statusCounts['In Progress'] },
 ];
 
 // ─── Validation ──────────────────────────────────────────────────────────────
@@ -658,12 +706,7 @@ export function validateSupplier(d: SupplierData, existingNames: string[], today
   else if (pq.assessmentDate > today) warn('assessmentDate', 'The assessment date is in the future.');
   if (!pq.assessedBy.trim()) err('assessedBy', 'Enter who assessed the supplier.');
   if (!isLegacyPq(pq)) {
-    if (pq.auditScore === null) err('overallScore', 'Part 1 is automatic — select a supplier that has an audit in the Compliance Audit module.');
-    AREAS.filter(a => isManualArea(a.key)).forEach(a => {
-      if (pq.na[a.key]) { if (!(pq.remarks[a.key] ?? '').trim()) err(`a_${a.key}` as FieldKey, `${a.no} is N/A — write the justification in its remark.`); }
-      else if (pq.manual[a.key] === null || pq.manual[a.key] === undefined) err(`a_${a.key}` as FieldKey, `Enter the mark for ${a.no} ${a.label} (0–${a.max}).`);
-    });
-    if (partScores(pq).some(p => !p.auto && p.score === null && p.defs.every(a => pq.na[a.key]))) err('overallScore', 'Every criterion of a part is N/A — at least one criterion must be assessed.');
+    if (pq.auditScore === null || pq.partAuto.some(v => v === null)) err('overallScore', 'The Part scores are automatic — select a supplier that has an audit in the Compliance Audit module.');
   } else if (pq.overallScore === null) err('overallScore', 'Overall Compliance Score is missing.');
 
   // C. Approval details — required once the status is Approved / Conditional
@@ -687,13 +730,13 @@ const addSheet = (wb: XLSX.WorkBook, name: string, head: string[], body: (string
 };
 const supplierLine = (r: SupplierRow, i: number): (string | number)[] => [
   i + 1, r.code, r.name, r.category, r.businessType, r.product, r.contact, r.phone, r.email, r.address, r.certificationList, r.buyerList,
-  formatDMY(r.assessmentDate), r.method, r.assessedBy, r.overall ?? '', ...r.parts.map(p => p.score ?? ''), ...AREAS.map(a => (r.na[a.key] ? 'N/A' : r.areas[a.key] ?? '')), approvalLabel(r.result),
+  formatDMY(r.assessmentDate), r.method, r.assessedBy, r.overall ?? '', ...r.parts.map(p => p.score ?? ''), approvalLabel(r.result),
   r.approvedBy, formatDMY(r.approvalDate), r.validityYears ?? '', formatDMY(r.expireOn), r.daysLeft ?? '', r.state,
 ];
 const SUPPLIER_HEAD = ['SL', 'Supplier ID', 'Supplier', 'Category', 'Supplier Type', 'Product / Service', 'Contact', 'Mobile', 'Email', 'Address', 'Audit Certification List', 'Brand / Buyer List',
-  'Assessment Date', 'Method', 'Assessed By', 'Final Score (avg of 3 parts)', ...PARTS.map(p => `${p.label} (/100)`), ...AREAS.map(a => `${a.no} ${a.label} (/${a.max})`), 'Score Result',
+  'Assessment Date', 'Method', 'Assessed By', 'Final Score (avg of 3 parts)', ...PARTS.map(p => `${p.label} (/100)`), 'Score Result',
   'Approved By', 'Date of Approval', 'Validity (Years)', 'Expire On', 'Days Left', 'Status'];
-const SUPPLIER_W = [5, 11, 26, 20, 16, 22, 18, 14, 22, 30, 36, 30, 13, 14, 16, 12, ...PARTS.map(() => 12), ...AREAS.map(() => 14), 13, 16, 13, 10, 12, 9, 12];
+const SUPPLIER_W = [5, 11, 26, 20, 16, 22, 18, 14, 22, 30, 36, 30, 13, 14, 16, 12, ...PARTS.map(() => 12), 13, 16, 13, 10, 12, 9, 12];
 
 export interface ExportSets { rows: SupplierRow[]; asl: SupplierRow[]; cats: CategoryRow[]; sites: SiteSummary[]; audits: ExtAudit[] }
 /** Sheets: Suppliers · ASL · Category Summary · Audited Sites · External Audits — exactly the sorted / filtered rows on screen. */
@@ -706,12 +749,12 @@ export function exportSupplierExcel(s: ExportSets, filename: string): void {
   addSheet(wb, 'Audited Sites', ['Site / Supplier', 'In Supplier List', 'Supplier ID', 'Audits', 'Latest Round', 'Audit Date', 'Score', 'Rating', 'Critical', 'Major', 'Minor', 'Past Timeline', 'Previous Score'],
     s.sites.map(x => [x.site, x.inList, x.supplierCode, x.audits, x.latest.round, formatDMY(x.latest.auditDate), x.latest.score, x.latest.rating, x.latest.critical, x.latest.major, x.latest.minor, x.latest.pastDue, x.prevScore ?? '']),
     [28, 12, 12, 8, 14, 12, 8, 18, 9, 8, 8, 13, 13]);
-  addSheet(wb, 'External Audits', ['Site / Supplier', 'Matched Supplier ID', 'Audit Round', 'Audit Date', 'Auditing Areas', 'Auditors', 'Score', 'Rating', 'Critical', 'Major', 'Minor', 'Total NCs', 'NCs Past Timeline'],
-    s.audits.map(a => [a.site, a.supplierCode, a.round, formatDMY(a.auditDate), a.areas.join(', '), a.auditors, a.score, a.rating, a.critical, a.major, a.minor, a.total, a.pastDue]),
-    [28, 14, 14, 12, 14, 26, 8, 18, 9, 8, 8, 10, 14]);
-  addSheet(wb, 'Findings (latest audits)', ['Site / Supplier', 'Audit Date', 'NC ID', 'Area', 'Point', 'Severity', 'Details', 'Recommendation', 'Responsible', 'Timeline', 'Past Timeline'],
-    s.sites.flatMap(x => x.latest.ncs.map(n => [x.site, formatDMY(x.latest.auditDate), n.ncId, n.area, n.point, n.severity, n.details, n.recommendation, n.responsible, formatDMY(n.timeline), n.overdue ? 'Yes' : ''])),
-    [28, 12, 11, 6, 30, 10, 40, 34, 24, 12, 12]);
+  addSheet(wb, 'External Audits', ['Site / Supplier', 'Matched Supplier ID', 'Audit Round', 'Audit Date', 'Auditing Areas', 'Auditors', 'Score', 'Rating', 'Critical', 'Major', 'Minor', 'Total NCs', 'NCs Past Timeline', 'Open', 'In Progress', 'Closed'],
+    s.audits.map(a => [a.site, a.supplierCode, a.round, formatDMY(a.auditDate), a.areas.join(', '), a.auditors, a.score, a.rating, a.critical, a.major, a.minor, a.total, a.pastDue, a.statusCounts['Open'], a.statusCounts['In Progress'], a.statusCounts['Closed']]),
+    [28, 14, 14, 12, 14, 26, 8, 18, 9, 8, 8, 10, 14, 8, 11, 8]);
+  addSheet(wb, 'Findings (latest audits)', ['Site / Supplier', 'Audit Date', 'NC ID', 'Area', 'Point', 'Severity', 'Details', 'Recommendation', 'Responsible', 'Timeline', 'Past Timeline', 'NC Status', 'Closed Date', 'ISA Part'],
+    s.sites.flatMap(x => x.latest.ncs.map(n => [x.site, formatDMY(x.latest.auditDate), n.ncId, n.area, n.point, n.severity, n.details, n.recommendation, n.responsible, formatDMY(n.timeline), n.overdue ? 'Yes' : '', n.status, formatDMY(n.closedDate), n.part])),
+    [28, 12, 11, 6, 30, 10, 40, 34, 24, 12, 12, 12, 12, 40]);
   addSheet(wb, 'Risk Rating', ['Site / Supplier', 'Risk', 'Suggested Status', 'Reasons', 'Repeat Findings'],
     s.sites.map(x => [x.site, x.risk.level, x.risk.hint, x.risk.reasons.join('; '), x.repeat.join('; ')]), [28, 10, 16, 70, 50]);
   XLSX.writeFile(wb, `${filename}.xlsx`);

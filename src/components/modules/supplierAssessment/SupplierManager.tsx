@@ -106,7 +106,7 @@ export default function SupplierManager() {
   );
   const selected = isForm ? draftRow : listSelected;
   const selectedSite = isForm ? currentSite : listSelected ? siteRows.find(s => s.supplierCode === listSelected.code) ?? null : null;
-  const printMode: PrintMode = isForm ? 'summary' : activeStep === 'analysis' ? 'analysis' : activeStep === 'asl' ? (selected ? 'summary' : 'asl') : 'suppliers';
+  const printMode: PrintMode = isForm ? 'summary' : activeStep === 'analysis' ? 'analysis' : activeStep === 'asl' || activeStep === 'report' ? (selected ? 'summary' : activeStep === 'asl' ? 'asl' : 'suppliers') : 'suppliers';
   const printRows = printMode === 'asl' ? shownAsl : shownDash;
   const names: Record<PrintMode, string> = { suppliers: 'Assessments', asl: 'ASL', analysis: 'Analysis', summary: `Report_${selected?.code ?? ''}` };
   const fileBase = `Supplier_${names[printMode]}_${todayIso()}`;
@@ -184,6 +184,7 @@ export default function SupplierManager() {
     { id: 'dashboard', label: 'ড্যাশবোর্ড',                       onClick: () => go('dashboard') },   // was go('analysis') — opened the same page twice
     { id: 'analysis',  label: 'অ্যাসেসমেন্ট অ্যানালাইসিস',         onClick: () => go('analysis') },
     { id: 'asl',       label: 'অনুমোদিত সাপ্লায়ার তালিকা (ASL)',  onClick: () => go('asl') },
+    { id: 'report',    label: 'সাপ্লায়ার অ্যাসেসমেন্ট রিপোর্ট',     onClick: () => go('report') },
   ];
 
   return (
@@ -263,7 +264,7 @@ export default function SupplierManager() {
         lang="bn"
       >
         {isForm
-          ? <SupplierForm data={data} setData={d => { setShowErrors(true); setData(d); }} issues={issues} showErrors={showErrors} sites={formSites} loadingSites={auditSheets.isLoading} onPrint={handlePrint} onPDF={handleExportPDF} />
+          ? <SupplierForm data={data} setData={d => { setShowErrors(true); setData(d); }} issues={issues} showErrors={showErrors} sites={formSites} loadingSites={auditSheets.isLoading} />
           : <SupplierStatement view={activeStep as SupplierView} rows={allRows} audits={extAudits} tables={tables} onTable={onTable}
               selectedId={selectedId} onSelect={setSelectedId} onEdit={editSupplier} onAdd={() => handleReset('assessment')} />}
 
