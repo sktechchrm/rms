@@ -580,6 +580,26 @@ const PAGE2_COLS: [string, number][] = [
   ['Evidence 1', 23], ['Evidence 2', 23], ['Evidence 3', 23],
 ];
 
+/** Ring box: Compliance Status = CAP records whose CAP Status is finished (Completed / Corrected / Closed) ÷ the records in view. */
+function ComplianceRing({ done, total, byCap }: { done: number; total: number; byCap: Record<string, number> }) {
+  const pct = total === 0 ? 0 : Math.round((done / total) * 100);
+  const R = 11, C = 2 * Math.PI * R, col = pct >= 90 ? '#16a34a' : pct >= 70 ? '#2563eb' : pct >= 40 ? '#f59e0b' : '#dc2626';
+  const tip = total === 0 ? 'No records' : Object.entries(byCap).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}: ${v}`).join('\n');
+  return (
+    <div title={tip} style={{ marginLeft: 'auto' }}>
+      <div style={filterLabel}>Compliance Status</div>
+      <div style={{ height: CONTROL_H, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 8, border: '1px solid #cbd5e1', borderRadius: 7, padding: '0 12px 0 8px', background: '#fff', fontFamily: font, whiteSpace: 'nowrap' }}>
+        <svg width={26} height={26} viewBox="0 0 28 28" role="img" aria-label={`${pct}% compliance`} style={{ flexShrink: 0 }}>
+          <circle cx={14} cy={14} r={R} fill="none" stroke="#e2e8f0" strokeWidth={4.5} />
+          <circle cx={14} cy={14} r={R} fill="none" stroke={col} strokeWidth={4.5} strokeLinecap="round" strokeDasharray={`${(C * pct) / 100} ${C}`} transform="rotate(-90 14 14)" />
+        </svg>
+        <span style={{ fontSize: 15, fontWeight: 800, color: col }}>{pct}%</span>
+        <span style={{ fontSize: 11.5, color: '#475569' }}>{done} of {total} finished</span>
+      </div>
+    </div>
+  );
+}
+
 // Small colored pills for the CAP Status cell.
 const CAP_STATUS_TONE: Record<string, { bg: string; fg: string }> = {
   'Completed':            { bg: '#dcfce7', fg: '#166534' },
@@ -635,8 +655,9 @@ export default function CorrectiveActionStatement({
   const statusCounts = useMemo(() => {
     const base = filterCapEntries(entries, { ...filters, statuses: [] });
     const counts: Record<string, number> = {};
-    for (const e of base) counts[e.state] = (counts[e.state] ?? 0) + 1;
-    return { counts, total: base.length };
+    const byCap: Record<string, number> = {};
+    for (const e of base) { counts[e.state] = (counts[e.state] ?? 0) + 1; const c = String(e.rec.capStatus ?? '').trim() || 'No status'; byCap[c] = (byCap[c] ?? 0) + 1; }
+    return { counts, total: base.length, byCap };
   }, [entries, filters]);
 
   // "Audited by" names offered next to the search bar (case-insensitive unique, sorted)
@@ -838,6 +859,8 @@ export default function CorrectiveActionStatement({
               {CAP_STATUS_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
             </select>
           </div>
+
+          <ComplianceRing done={statusCounts.counts['done'] ?? 0} total={statusCounts.total} byCap={statusCounts.byCap} />
 
           {activeCount > 0 && (
             <button
