@@ -52,10 +52,10 @@ export const MG_SHIRTEX: FactoryConfig = {
       phone:         '',
     },
     factoryHead: {
-      name:          'পাঞ্জাব আলী',
+      name:          'মোঃ পাঞ্জাব আলী',
       nameEn:        'Md. Panzab Ali',
-      designation:   'কারখানা প্রধান',
-      designationEn: 'Sr. Manager (Factory)',
+      designation:   'সহঃ মহাব্যবস্থাপক (কারখানা)',
+      designationEn: 'AGM (Factory)',
       email:         '',
       phone:         '',
     },
