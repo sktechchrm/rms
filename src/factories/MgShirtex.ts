@@ -54,7 +54,7 @@ export const MG_SHIRTEX: FactoryConfig = {
     factoryHead: {
       name:          'মোঃ পাঞ্জাব আলী',
       nameEn:        'Md. Panzab Ali',
-      designation:   'সহঃ মহাব্যবস্থাপক (কারখানা)',
+      designation:   'সহঃ মহা-ব্যবস্থাপক (কারখানা)',
       designationEn: 'AGM (Factory)',
       email:         '',
       phone:         '',
