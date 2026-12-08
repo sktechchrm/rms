@@ -78,7 +78,7 @@ export const MG_SHIRTEX: FactoryConfig = {
     headOfOperations: {
       name:          'মোঃ রেহান ইদ্রিসী',
       nameEn:        'Md. Rehan Idrisee',
-      designation:   'অপারেশনের প্রধান',
+      designation:   'অপারেশন প্রধান',
       designationEn: 'Head of Operations',
       email:         '',
       phone:         '',
