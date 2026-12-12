@@ -208,7 +208,8 @@ export function summarize(rows: EmployeeRow[]) {
 // ─── Field catalogue (Excel template / import) ───────────────────────────────
 // Every value the form collects, with its Bangla and English caption and how an Excel cell is cleaned up on import.
 // ONE list: the template download, the profile export and the importer all read it.
-export type FieldKind = 'text' | 'date' | 'gender' | 'marital' | 'blood' | 'mobile' | 'number' | 'email';
+/** 'ot' / 'schedule' are cleaned to the EXACT option values of the form (the appointment letter switches on them). */
+export type FieldKind = 'text' | 'date' | 'gender' | 'marital' | 'blood' | 'mobile' | 'number' | 'email' | 'ot' | 'schedule';
 export interface FieldDef { key: string; bn: string; en: string; kind: FieldKind; section: string; note?: string }
 
 const sectionFields = (section: string, rows: [string, string, string, FieldKind?, string?][]): FieldDef[] =>
@@ -247,8 +248,8 @@ export const FIELD_DEFS: FieldDef[] = [
   ]),
   ...sectionFields('চাকরির তথ্য', [
     ['idNo', 'আইডি নং', 'ID No'], ['cardNo', 'কার্ড নং', 'Card No'], ['proximityNumber', 'প্রক্সিমিটি নম্বর', 'Proximity No'], ['grade', 'গ্রেড', 'Grade'],
-    ['otCategory', 'ওভারটাইম ক্যাটাগরি', 'OT Category', 'text', 'Elegible / নন ওভারটাইম'],
-    ['wagesSchedule', 'মজুরি তফসিল', 'Wages Schedule', 'text', 'তফসিল-ক / তফসিল-খ / তফসিল-বহির্ভূত'],
+    ['otCategory', 'ওভারটাইম ক্যাটাগরি', 'OT Category', 'ot', 'Elegible (OT) / নন ওভারটাইম (Non OT)'],
+    ['wagesSchedule', 'মজুরি তফসিল', 'Wages Schedule', 'schedule', 'তফসিল-ক / তফসিল-খ / তফসিল-বহির্ভূত (Ka / Kha / Other)'],
     ['sectionLine', 'সেকশন / লাইন', 'Section / Line'], ['designation', 'পদবি', 'Designation'], ['department', 'বিভাগ', 'Department'],
     ['joiningDate', 'যোগদানের তারিখ', 'Joining Date', 'date'], ['jobSource', 'নিয়োগ সূত্র', 'Job Source'],
   ]),
@@ -287,3 +288,79 @@ export const ENTRY_DEFS: Record<'education' | 'previous', { key: string; bn: str
     { key: 'prevRefDetails', bn: 'রেফারেন্স বিস্তারিত', en: 'Reference' },
   ],
 };
+
+// ─── What each printed document needs (import readiness) ─────────────────────
+// The six documents of the sidebar read these fields. Excel can fill every one of them except the photo (attached in the
+// form afterwards). `any` = a need that is met by ANY of its keys (e.g. the Bangla OR the English name).
+export type DocId = 'appointment' | 'nominee_doc' | 'age' | 'idcard' | 'personal_doc' | 'verification';
+export interface DocNeed { label: string; any: string[] }
+export interface DocDef { id: DocId; label: string; short: string; needs: DocNeed[]; photo?: boolean }
+
+const N = (label: string, ...any: string[]): DocNeed => ({ label, any });
+const NAME = N('নাম', 'fullNameBengali', 'fullName');
+const ADDR_PARTS: [string, string][] = [['HouseNo', 'বাড়ি/রাস্তা'], ['Village', 'গ্রাম'], ['PostOffice', 'ডাকঘর'], ['Thana', 'থানা'], ['District', 'জেলা']];
+const addr = (kind: 'present' | 'permanent', bn: string, house: boolean): DocNeed[] =>
+  ADDR_PARTS.filter(([k]) => house || k !== 'HouseNo').map(([k, l]) => N(`${bn} ${l}`, `${kind}${k}`));
+const nominee: DocNeed[] = [
+  N('নমিনির নাম', 'nomineeName'), N('নমিনির সম্পর্ক', 'nomineeRelation'), N('নমিনির NID', 'nomineeNid'), N('নমিনির জন্ম তারিখ', 'nomineeDob'),
+  N('নমিনির অংশ %', 'nomineePercentage'), N('নমিনির শিক্ষা', 'nomineeEducation'), N('নমিনির পেশা', 'nomineeProfession'), N('নমিনির মোবাইল', 'nomineePhone'),
+  N('নমিনির গ্রাম', 'nomineeVillage'), N('নমিনির ডাকঘর', 'nomineePostOffice'), N('নমিনির থানা', 'nomineeThana'), N('নমিনির জেলা', 'nomineeDistrict'),
+];
+
+export const DOC_DEFS: DocDef[] = [
+  { id: 'appointment', label: 'নিয়োগপত্র', short: 'নিয়োগ', needs: [
+    NAME, N('আইডি / কার্ড নং', 'idNo', 'cardNo'), N('পিতার নাম', 'fatherName'), N('মাতার নাম', 'motherName'),
+    ...addr('present', 'বর্তমান', false), ...addr('permanent', 'স্থায়ী', false),
+    N('যোগদানের তারিখ', 'joiningDate'), N('পদবি', 'designation'), N('বিভাগ', 'department'), N('গ্রেড', 'grade'), N('মোট বেতন', 'grossSalary'),
+    N('ওভারটাইম ক্যাটাগরি', 'otCategory'), N('মজুরি তফসিল', 'wagesSchedule'),
+  ] },
+  { id: 'nominee_doc', label: 'নমিনি ফরম', short: 'নমিনি', needs: [
+    NAME, N('পিতার নাম', 'fatherName'), N('মাতার নাম', 'motherName'), N('জন্ম তারিখ', 'dateOfBirth'), N('লিঙ্গ', 'gender'), N('রক্তের গ্রুপ', 'bloodGroup'),
+    N('সনাক্তকরণ চিহ্ন', 'identificationMark'), N('পদবি', 'designation'), N('যোগদানের তারিখ', 'joiningDate'),
+    ...addr('present', 'বর্তমান', true), ...addr('permanent', 'স্থায়ী', true), ...nominee,
+  ] },
+  { id: 'age', label: 'মেডিকেল ফিটনেস', short: 'মেডিকেল', photo: true, needs: [
+    NAME, N('পিতার নাম', 'fatherName'), N('মাতার নাম', 'motherName'), N('জন্ম তারিখ', 'dateOfBirth'), N('লিঙ্গ', 'gender'),
+    N('উচ্চতা', 'height'), N('ওজন', 'weight'), N('সনাক্তকরণ চিহ্ন', 'identificationMark'), N('পদবি', 'designation'), N('যোগদানের তারিখ', 'joiningDate'),
+    ...addr('permanent', 'স্থায়ী', false),
+  ] },
+  { id: 'idcard', label: 'আইডি কার্ড', short: 'আইডি', photo: true, needs: [
+    NAME, N('আইডি নং', 'idNo'), N('কার্ড নং', 'cardNo'), N('পদবি', 'designation'), N('বিভাগ', 'department'), N('গ্রেড', 'grade'), N('সেকশন / লাইন', 'sectionLine'),
+    N('রক্তের গ্রুপ', 'bloodGroup'), ...addr('permanent', 'স্থায়ী', false), N('জরুরি যোগাযোগের নাম', 'emergencyName'), N('জরুরি যোগাযোগের মোবাইল', 'emergencyMobile'), N('NID', 'nid'),
+  ] },
+  { id: 'personal_doc', label: 'ব্যক্তিগত তথ্য শিট', short: 'তথ্যশিট', needs: [
+    NAME, N('পিতার নাম', 'fatherName'), N('মাতার নাম', 'motherName'), N('জন্ম তারিখ', 'dateOfBirth'), N('লিঙ্গ', 'gender'), N('রক্তের গ্রুপ', 'bloodGroup'),
+    N('বৈবাহিক অবস্থা', 'maritalStatus'), N('জাতীয়তা', 'nationality'), N('ধর্ম', 'religion'), N('NID', 'nid'), N('উচ্চতা', 'height'), N('ওজন', 'weight'), N('মোবাইল', 'mobile'),
+    ...addr('present', 'বর্তমান', false), ...addr('permanent', 'স্থায়ী', false),
+    N('পদবি', 'designation'), N('বিভাগ', 'department'), N('যোগদানের তারিখ', 'joiningDate'), N('মোট বেতন', 'grossSalary'),
+    N('জরুরি যোগাযোগের নাম', 'emergencyName'), N('জরুরি যোগাযোগের সম্পর্ক', 'emergencyRelation'), N('জরুরি যোগাযোগের মোবাইল', 'emergencyMobile'),
+    N('নমিনির নাম', 'nomineeName'), N('নমিনির সম্পর্ক', 'nomineeRelation'), N('নমিনির অংশ %', 'nomineePercentage'),
+  ] },
+  { id: 'verification', label: 'তথ্য যাচাইকরন ফরম', short: 'যাচাই', needs: [
+    NAME, N('পদবি', 'designation'), ...addr('present', 'বর্তমান', true), ...addr('permanent', 'স্থায়ী', true),
+  ] },
+];
+
+/** For ONE employee (form values incl. defaults): which needs of each document are still empty. */
+export function documentReadiness(values: Record<string, string>): { id: DocId; label: string; short: string; missing: string[]; total: number; photo: boolean }[] {
+  return DOC_DEFS.map(d => ({
+    id: d.id, label: d.label, short: d.short, total: d.needs.length, photo: Boolean(d.photo),
+    missing: d.needs.filter(nd => !nd.any.some(k => text(values[k]).trim() !== '')).map(nd => nd.label),
+  }));
+}
+
+/** The import columns the chosen documents need (all documents when `ids` is omitted), in catalogue order. */
+export function docColumnKeys(ids?: DocId[]): string[] {
+  const set = new Set<string>();
+  DOC_DEFS.filter(d => !ids || ids.includes(d.id)).forEach(d => d.needs.forEach(nd => nd.any.forEach(k => set.add(k))));
+  return FIELD_DEFS.map(f => f.key).filter(k => set.has(k));
+}
+
+/** Values a saved record gets automatically when the form is typed into but not when a row is imported (same rule as the form). */
+export function deriveEmployeeValues<T extends Record<string, unknown>>(v: T): T {
+  const out: Record<string, unknown> = { ...v };
+  if (!text(out.nomineeAddress).trim()) {
+    out.nomineeAddress = ['nomineeVillage', 'nomineePostOffice', 'nomineeThana', 'nomineeDistrict'].map(k => text(out[k]).trim()).filter(Boolean).join(', ');
+  }
+  return out as T;
+}

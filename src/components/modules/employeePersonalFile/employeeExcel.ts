@@ -141,7 +141,7 @@ export interface ImportResult {
 
 const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
 const asciiDigits = (s: string) => s.replace(/[০-৯]/g, d => String(BN_DIGITS.indexOf(d)));
-const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/[\s_\-().,:;'’"*\/]+/g, '');
+const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/[\s_\-().,:;'’"*/]+/g, '');
 const pad2 = (x: number) => String(x).padStart(2, '0');
 const ymd = (y: number, m: number, d: number) => (y > 1900 && y < 2200 && m >= 1 && m <= 12 && d >= 1 && d <= 31 ? `${y}-${pad2(m)}-${pad2(d)}` : '');
 
@@ -167,6 +167,17 @@ function cellText(raw: unknown): string {
 const GENDER: Record<string, string> = { male: 'Male', m: 'Male', পুরুষ: 'Male', ছেলে: 'Male', female: 'Female', f: 'Female', নারী: 'Female', মহিলা: 'Female', মেয়ে: 'Female', other: 'Other', তৃতীয়লিঙ্গ: 'Other', hijra: 'Other' };
 const MARITAL: Record<string, string> = { single: 'Single', unmarried: 'Single', অবিবাহিত: 'Single', married: 'Married', বিবাহিত: 'Married', divorced: 'Divorced', তালাকপ্রাপ্ত: 'Divorced', তালাকপ্রাপ্তা: 'Divorced' };
 
+// The two choices of the form that drive the appointment letter — only the EXACT option values work there, so words are mapped to them.
+const OT: Record<string, string> = {
+  'elegible': 'Elegible', 'eligible': 'Elegible', 'ot': 'Elegible', 'overtime': 'Elegible', 'ওভারটাইম': 'Elegible', 'yes': 'Elegible', 'হ্যাঁ': 'Elegible', 'হ্যা': 'Elegible',
+  'ননওভারটাইম': 'নন ওভারটাইম', 'nonot': 'নন ওভারটাইম', 'nonovertime': 'নন ওভারটাইম', 'notot': 'নন ওভারটাইম', 'no': 'নন ওভারটাইম', 'না': 'নন ওভারটাইম',
+};
+const SCHEDULE: Record<string, string> = {
+  'তফসিলক': 'তফসিল-ক', 'ক': 'তফসিল-ক', 'ka': 'তফসিল-ক', 'schedulek': 'তফসিল-ক', 'scheduleka': 'তফসিল-ক',
+  'তফসিলখ': 'তফসিল-খ', 'খ': 'তফসিল-খ', 'kha': 'তফসিল-খ', 'schedulekha': 'তফসিল-খ',
+  'তফসিলবহির্ভূত': 'তফসিল-বহির্ভূত', 'বহির্ভূত': 'তফসিল-বহির্ভূত', 'other': 'তফসিল-বহির্ভূত', 'others': 'তফসিল-বহির্ভূত', 'none': 'তফসিল-বহির্ভূত', 'scheduleother': 'তফসিল-বহির্ভূত', 'outside': 'তফসিল-বহির্ভূত',
+};
+
 /** Cleans ONE cell for its field type. `value` is '' when the cell cannot be used (then `warn` says why). */
 export function normalizeCell(kind: FieldKind, raw: unknown): { value: string; warn?: string } {
   if (kind === 'date') {
@@ -178,6 +189,8 @@ export function normalizeCell(kind: FieldKind, raw: unknown): { value: string; w
   if (t === '') return { value: '' };
   switch (kind) {
     case 'gender': { const g = GENDER[norm(t)]; return g ? { value: g } : { value: '', warn: `লিঙ্গ বোঝা যায়নি: ${t}` }; }
+    case 'ot': { const o = OT[norm(t)]; return o ? { value: o } : { value: '', warn: `ওভারটাইম ক্যাটাগরি বোঝা যায়নি: ${t} (Elegible / নন ওভারটাইম)` }; }
+    case 'schedule': { const c = SCHEDULE[norm(t)]; return c ? { value: c } : { value: '', warn: `মজুরি তফসিল বোঝা যায়নি: ${t} (তফসিল-ক / তফসিল-খ / তফসিল-বহির্ভূত)` }; }
     case 'marital': { const m = MARITAL[norm(t)]; return m ? { value: m } : { value: '', warn: `বৈবাহিক অবস্থা বোঝা যায়নি: ${t}` }; }
     case 'blood': {
       const b = t.toUpperCase().replace(/\s/g, '').replace(/POSITIVE|\+VE|পজিটিভ/g, '+').replace(/NEGATIVE|-VE|নেগেটিভ/g, '-').replace(/[()]/g, '');

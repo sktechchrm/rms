@@ -14,7 +14,8 @@ import { useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { readEmployeeFile, downloadColumnTemplate, parsePastedRows } from './employeeExcel';
 import type { ImportedEmployee } from './employeeExcel';
-import { FIELD_DEFS, REQUIRED_FIELDS, formatDMY } from './employeeModel';
+import { FIELD_DEFS, REQUIRED_FIELDS, DOC_DEFS, documentReadiness, docColumnKeys, formatDMY } from './employeeModel';
+import { initialFormData } from './employee.types';
 import { font } from '../livingWage/ui';
 
 export interface ImportOutcome { saved: number; failed: number }
@@ -30,6 +31,8 @@ const DEFAULT_COLS = [...LOCKED, 'mobile', 'idNo', 'designation', 'department', 
 const REQ = new Set(REQUIRED_FIELDS.map(f => f.key));
 const DEF = new Map(FIELD_DEFS.map(d => [d.key, d]));
 const SECTIONS = [...new Set(FIELD_DEFS.map(d => d.section))];
+// What the form starts with (nationality, nominee share …) — a document counts these as filled, because they print.
+const DEFAULTS: Record<string, string> = Object.fromEntries(Object.entries(initialFormData).filter(([, x]) => typeof x === 'string')) as Record<string, string>;
 
 const card: CSSProperties = { background: '#fff', border: `1px solid ${LINE}`, borderRadius: 10, marginBottom: 14, overflow: 'hidden' };
 const btn: CSSProperties = { height: 34, padding: '0 14px', borderRadius: 7, border: `1px solid ${LINE}`, background: '#fff', color: '#334155', fontSize: 12.5, fontWeight: 700, fontFamily: font, cursor: 'pointer', whiteSpace: 'nowrap' };
@@ -107,7 +110,7 @@ export default function EmployeeImportPage({ existing, onImport, onClose }: Prop
       else if (keys.some(k => taken.has(k))) { kind = 'exists'; why.push('এই কার্ড নং / আইডি নং আগে থেকেই আছে'); }
       else if (keys.some(k => inFile.has(k))) { kind = 'dupfile'; why.push('ফাইলের আগের সারিতে একই কার্ড নং / আইডি নং'); }
       if (kind === 'ok') keys.forEach(k => inFile.add(k));
-      return { emp, kind, why };
+      return { emp, kind, why, ready: documentReadiness({ ...DEFAULTS, ...emp.values }) };
     });
   }, [emps, existing]);
   const good = plan.filter(p => p.kind === 'ok');
@@ -149,6 +152,15 @@ export default function EmployeeImportPage({ existing, onImport, onClose }: Prop
                 <button type="button" style={btn} onClick={() => setCols([...LOCKED, ...REQUIRED_FIELDS.map(f => f.key).filter(k => DEF.has(k) && !LOCKED.includes(k))])}>শুধু আবশ্যক (*)</button>
                 <button type="button" style={btn} onClick={() => setCols([...LOCKED, ...FIELD_DEFS.map(d => d.key).filter(k => !LOCKED.includes(k))])}>সব ফিল্ড</button>
                 <button type="button" style={btn} onClick={() => setCols(LOCKED)}>পরিষ্কার</button>
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12, padding: '8px 10px', background: '#f8fbff', border: `1px solid ${SOFT}`, borderRadius: 8 }}>
+                <span style={{ fontSize: 12, fontWeight: 800, color: NAVY }}>ডকুমেন্টের জন্য কলাম:</span>
+                {DOC_DEFS.map(d => (
+                  <button key={d.id} type="button" style={{ ...btn, height: 28, fontSize: 12 }} title={`${d.label} ছাপতে যে কলামগুলো লাগে`}
+                    onClick={() => setCols([...LOCKED, ...docColumnKeys([d.id]).filter(k => !LOCKED.includes(k))])}>{d.label}</button>
+                ))}
+                <button type="button" style={{ ...btn, height: 28, fontSize: 12, background: NAVY, color: '#fff', border: 'none' }} title="ছয়টি ডকুমেন্টের সব কলাম"
+                  onClick={() => setCols([...LOCKED, ...docColumnKeys().filter(k => !LOCKED.includes(k))])}>সব ছয়টি ডকুমেন্ট</button>
               </div>
               {SECTIONS.map(sec => {
                 const all = FIELD_DEFS.filter(d => d.section === sec), list = shown(sec);
@@ -242,9 +254,18 @@ export default function EmployeeImportPage({ existing, onImport, onClose }: Prop
                     <span key={k} style={{ fontSize: 12, fontWeight: 700, padding: '3px 10px', borderRadius: 12, background: KIND[k].bg, color: KIND[k].color }}>{KIND[k].label} {count(k)}</span>
                   ))}
                 </div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10, fontSize: 12 }}>
+                  <b style={{ color: NAVY }}>ডকুমেন্ট প্রস্তুতি ({good.length}টি ঠিক সারির মধ্যে):</b>
+                  {DOC_DEFS.map(d => {
+                    const n = good.filter(p => p.ready.find(r => r.id === d.id)?.missing.length === 0).length;
+                    const all = good.length > 0 && n === good.length;
+                    return <span key={d.id} style={{ padding: '2px 9px', borderRadius: 10, fontWeight: 700, background: all ? '#dcfce7' : '#fef3c7', color: all ? '#166534' : '#92400e' }}>{d.label} {n}/{good.length}</span>;
+                  })}
+                </div>
+                <div style={{ fontSize: 11.5, color: MUTE, marginBottom: 8 }}>ছবি Excel-এ আসে না — সংরক্ষণের পর ফর্মে সংযুক্ত করুন (মেডিকেল ফিটনেস ও আইডি কার্ডে লাগে)। সারির ডকুমেন্ট ট্যাগের ওপর মাউস রাখলে কী কী তথ্য নেই দেখা যাবে।</div>
                 <div style={{ border: `1px solid ${SOFT}`, borderRadius: 8, overflow: 'auto', maxHeight: '52vh' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                    <thead><tr>{['#', 'নাম', 'কার্ড নং', 'আইডি নং', 'যোগদান', 'পদবি', 'মোবাইল', 'অবস্থা'].map(h => <th key={h} style={{ position: 'sticky', top: 0, padding: '7px 10px', background: '#f8fafc', borderBottom: `1px solid ${SOFT}`, textAlign: 'left', fontSize: 11, color: MUTE }}>{h}</th>)}</tr></thead>
+                    <thead><tr>{['#', 'নাম', 'কার্ড নং', 'আইডি নং', 'যোগদান', 'পদবি', 'মোবাইল', 'ডকুমেন্ট', 'অবস্থা'].map(h => <th key={h} style={{ position: 'sticky', top: 0, padding: '7px 10px', background: '#f8fafc', borderBottom: `1px solid ${SOFT}`, textAlign: 'left', fontSize: 11, color: MUTE }}>{h}</th>)}</tr></thead>
                     <tbody>
                       {plan.map((p, i) => {
                         const v = p.emp.values, c: CSSProperties = { padding: '6px 10px', borderBottom: `1px solid ${SOFT}`, fontSize: 12.5, whiteSpace: 'nowrap' };
@@ -254,6 +275,17 @@ export default function EmployeeImportPage({ existing, onImport, onClose }: Prop
                             <td style={{ ...c, fontWeight: 600 }}>{v.fullNameBengali || v.fullName || '—'}</td>
                             <td style={c}>{v.cardNo || '—'}</td><td style={c}>{v.idNo || '—'}</td>
                             <td style={c}>{v.joiningDate ? formatDMY(v.joiningDate) : '—'}</td><td style={c}>{v.designation || '—'}</td><td style={c}>{v.mobile || '—'}</td>
+                            <td style={c}>
+                              <span style={{ display: 'inline-flex', gap: 3 }}>
+                                {p.ready.map(r => {
+                                  const ok = r.missing.length === 0;
+                                  return (
+                                    <span key={r.id} title={ok ? `${r.label}: সব তথ্য আছে${r.photo ? ' (ছবি ফর্মে সংযুক্ত করতে হবে)' : ''}` : `${r.label} — নেই: ${r.missing.join(', ')}`}
+                                      style={{ fontSize: 10.5, fontWeight: 700, padding: '1px 6px', borderRadius: 8, background: ok ? '#dcfce7' : '#fef3c7', color: ok ? '#166534' : '#92400e' }}>{r.short}{ok ? ' ✓' : ` −${r.missing.length}`}</span>
+                                  );
+                                })}
+                              </span>
+                            </td>
                             <td style={c}>
                               <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 10, background: KIND[p.kind].bg, color: KIND[p.kind].color }}>{KIND[p.kind].label}</span>
                               {(p.why.length > 0 || p.emp.issues.length > 0) && <span style={{ marginLeft: 8, fontSize: 11.5, color: p.kind === 'ok' ? '#b45309' : '#991b1b' }}>{[...p.why, ...p.emp.issues.map(x => `${DEF.get(x.key)?.bn ?? x.key}: ${x.text}`)].join(' · ')}</span>}

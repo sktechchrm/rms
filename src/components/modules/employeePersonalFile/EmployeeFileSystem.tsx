@@ -145,7 +145,7 @@ import EmployeeListPrintView from './EmployeeListPrintView';
 import { exportEmployeeList, exportEmployeeProfile } from './employeeExcel';
 import { exportToPDF } from '../../../utils/pdfExport';
 import type { EmployeeFilters } from './employeeModel';
-import { buildEmployeeRows, filterRows, EMPTY_EMPLOYEE_FILTERS, countActiveFilters, todayIso, text } from './employeeModel';
+import { buildEmployeeRows, filterRows, EMPTY_EMPLOYEE_FILTERS, countActiveFilters, todayIso, text, deriveEmployeeValues } from './employeeModel';
 import EmployeeForm from './EmployeeForm';
 
 // The whole personal file is ONE single-page form (EmployeeForm.tsx, photo included), so there is a single step.
@@ -640,7 +640,8 @@ function EmployeeFileSystem() {
   const importEmployees = async (items: ImportedEmployee[]): Promise<ImportOutcome> => {
     let saved = 0, failed = 0;
     for (const emp of items) {
-      const next = { ...initialFormData, companyName: factory.nameBn, companyAddress: factory.addressBn, date: new Date().toISOString().split('T')[0], ...emp.values } as EmployeeFormData;
+      // nomineeAddress is built from the nominee's village / post office / thana / district, exactly as the form does while typing
+      const next = deriveEmployeeValues({ ...initialFormData, companyName: factory.nameBn, companyAddress: factory.addressBn, date: new Date().toISOString().split('T')[0], ...emp.values }) as EmployeeFormData;
       const { educationHistory, previousJobs, ...flat } = next;
       const record = { ...(flat as unknown as Record<string, string>), educationHistoryJson: JSON.stringify(educationHistory ?? []), previousJobsJson: JSON.stringify(previousJobs ?? []) };
       if (await sheets.save(record)) saved += 1; else failed += 1;

@@ -42,7 +42,7 @@ interface DocumentProps {
   formData: EmployeeFormData;
 }
 
-export const formatDate = (dateString: string): string => {
+const formatDate = (dateString: string): string => {
   if (!dateString) return '';
   const date = new Date(dateString);
   return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' });
@@ -59,6 +59,10 @@ const fmtMobile = (v?: string | number): string => {
   }
   return digitsOnly || s;
 };
+/** The full address line: the saved text, else built from the parts (the form never fills the free-text field). */
+const joinAddr = (f: object, kind: 'present' | 'permanent'): string =>
+  ['HouseNo', 'Village', 'PostOffice', 'Thana', 'District'].map(k => String((f as Record<string, unknown>)[`${kind}${k}`] ?? '').trim()).filter(Boolean).join(', ');
+
 const val = (v?: string | null, fallback = '—') =>
   (v && String(v).trim()) ? String(v).trim() : fallback;
 
@@ -161,7 +165,7 @@ const PersonalInfoSheet: React.FC<DocumentProps> = ({ formData }) => (
           </div>
           <div className="pis-block">
             <p className="pis-subhead">Present Address</p>
-            <p>{val(formData.presentAddress)}</p>
+            <p>{val(formData.presentAddress || joinAddr(formData, 'present'))}</p>
             <p className="pis-fine">
               Union: {val(formData.presentUnion)}, Village: {val(formData.presentVillage)}, P.O: {val(formData.presentPostOffice)},
               {' '}Thana: {val(formData.presentThana)}, Dist: {val(formData.presentDistrict)}, Div: {val(formData.presentDivision)}
@@ -169,7 +173,7 @@ const PersonalInfoSheet: React.FC<DocumentProps> = ({ formData }) => (
           </div>
           <div className="pis-block">
             <p className="pis-subhead">Permanent Address</p>
-            <p>{val(formData.permanentAddress)}</p>
+            <p>{val(formData.permanentAddress || joinAddr(formData, 'permanent'))}</p>
             <p className="pis-fine">
               Union: {val(formData.permanentUnion)}, Village: {val(formData.permanentVillage)}, P.O: {val(formData.permanentPostOffice)},
               {' '}Thana: {val(formData.permanentThana)}, Dist: {val(formData.permanentDistrict)}, Div: {val(formData.permanentDivision)}
