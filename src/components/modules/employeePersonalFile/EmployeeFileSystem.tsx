@@ -642,7 +642,16 @@ function EmployeeFileSystem() {
     for (const emp of items) {
       // nomineeAddress is built from the nominee's village / post office / thana / district, exactly as the form does while typing
       const next = deriveEmployeeValues({ ...initialFormData, companyName: factory.nameBn, companyAddress: factory.addressBn, date: new Date().toISOString().split('T')[0], ...emp.values }) as EmployeeFormData;
-      const { educationHistory, previousJobs, ...flat } = next;
+      // education / experience rows of the file (many-employee files link them by Card No) become the form's two tables
+      const stamp = Date.now();
+      const educationHistory = emp.education.length
+        ? emp.education.map((e, i) => ({ id: `edu-${stamp}-${i}`, education: '', institution: '', educationGroup: '', educationResult: '', educationBoard: '', passingYear: '', ...e }))
+        : next.educationHistory;
+      const previousJobs = emp.previous.length
+        ? emp.previous.map((e, i) => ({ id: `job-${stamp}-${i}`, prevCompanyName: '', prevDesignation: '', prevSection: '', prevCompanyPhone: '', prevServiceYears: '', prevStartDate: '', prevEndDate: '', prevLeaveReason: '', prevRefDetails: '', ...e }))
+        : next.previousJobs;
+      const { educationHistory: _eh, previousJobs: _pj, ...flat } = next;
+      void _eh; void _pj;
       const record = { ...(flat as unknown as Record<string, string>), educationHistoryJson: JSON.stringify(educationHistory ?? []), previousJobsJson: JSON.stringify(previousJobs ?? []) };
       if (await sheets.save(record)) saved += 1; else failed += 1;
     }
@@ -698,7 +707,7 @@ function EmployeeFileSystem() {
   const showsList = isListView;
   const handlePrint = () => { if (showsList) handlePrintList(); else handlePrintDoc(); };
   const handleExportPDF = async () => { if (showsList) await handleExportListPDF(); else await handleExportPDFDoc(); };
-  const handleExcel = () => { if (showsList) exportEmployeeList(filteredRows, fileBase); else exportEmployeeProfile(formData, fileBase); };
+  const handleExcel = () => { if (showsList) void exportEmployeeList(filteredRows, fileBase); else void exportEmployeeProfile(formData, fileBase); };
 
   const listView = (
     <EmployeeListPrintView rows={filteredRows} factoryName={factory.nameEn} factoryAddress={factory.addressEn} authorization={authorization} filterText={filterText} />

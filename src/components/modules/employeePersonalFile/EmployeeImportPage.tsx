@@ -6,7 +6,9 @@
 //                      "হেডার সারি কপি করুন" / "Excel টেমপ্লেট ডাউনলোড" give a header row in exactly that order.
 //   ২. ডেটা দিন      — paste the cells copied from Excel (same column order) or upload the filled .xlsx / .csv.
 //   ৩. যাচাই ও ইমপোর্ট — every row is checked; only the valid rows are saved. A কার্ড নং or আইডি নং that already exists (or
-//                      repeats inside the file) is never saved a second time. Education / experience tables are not imported here.
+//                      repeats inside the file) is never saved a second time.
+//                      Education / experience: give the file an "Education" and a "Previous Jobs" sheet — one row per entry, the employee's
+//                      Card No in the first column (the column template already has both sheets). Pasted data cannot carry them.
 // Reading and cleaning of the cells is in employeeExcel.ts (the same rules as the form's import); saving is done by the manager.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -64,6 +66,8 @@ export default function EmployeeImportPage({ existing, onImport, onClose }: Prop
   const [pasted, setPasted] = useState('');
   const [emps, setEmps]     = useState<ImportedEmployee[]>([]);
   const [source, setSource] = useState('');
+  const [notes, setNotes]   = useState<string[]>([]);
+  const [sheets, setSheets] = useState({ education: false, previous: false });
   const [err, setErr]       = useState('');
   const [busy, setBusy]     = useState(false);
   const [copied, setCopied] = useState(false);
@@ -73,7 +77,7 @@ export default function EmployeeImportPage({ existing, onImport, onClose }: Prop
   const toggle = (k: string) => { if (!LOCKED.includes(k)) setCols(c => (c.includes(k) ? c.filter(x => x !== k) : [...c, k])); };
   const addAll = (keys: string[]) => setCols(c => [...c, ...keys.filter(k => !c.includes(k))]);
   const move = (i: number, d: -1 | 1) => setCols(c => { const n = [...c], j = i + d; if (j < 0 || j >= n.length) return c; [n[i], n[j]] = [n[j], n[i]]; return n; });
-  const labels = cols.map(k => DEF.get(k)?.bn ?? k);
+  const labels = cols.map(k => { const d = DEF.get(k); return d ? (REQ.has(k) ? `${d.en} *` : d.en) : k; });   // the ENGLISH header row of the Excel file
   const copyHeader = async () => { try { await navigator.clipboard.writeText(labels.join('\t')); setCopied(true); window.setTimeout(() => setCopied(false), 2000); } catch { setErr('কপি করা যায়নি — ব্রাউজারের অনুমতি দিন।'); } };
   const needle = q.trim().toLowerCase();
   const shown = (sec: string) => FIELD_DEFS.filter(d => d.section === sec && (!needle || d.bn.toLowerCase().includes(needle) || d.en.toLowerCase().includes(needle) || d.key.toLowerCase().includes(needle)));
@@ -84,12 +88,12 @@ export default function EmployeeImportPage({ existing, onImport, onClose }: Prop
     if (!pasted.trim()) { setErr('আগে Excel থেকে ডেটা কপি করে এখানে পেস্ট করুন।'); return; }
     const r = parsePastedRows(pasted, cols);
     if (!r.employees.length) { setErr('কোনো সারি পাওয়া যায়নি।'); return; }
-    setEmps(r.employees); setSource(`পেস্ট করা ডেটা${r.headerSkipped ? ' (হেডার সারি বাদ)' : ''}`); setStep(3);
+    setEmps(r.employees); setNotes([]); setSheets({ education: false, previous: false }); setSource(`পেস্ট করা ডেটা${r.headerSkipped ? ' (হেডার সারি বাদ)' : ''}`); setStep(3);
   };
   const fromFile = async (f: File | undefined) => {
     if (!f) return;
     setBusy(true); setErr('');
-    try { const r = await readEmployeeFile(f); setEmps(r.employees); setSource(`${f.name} · শিট ${r.sheet}`); setStep(3); }
+    try { const r = await readEmployeeFile(f); setEmps(r.employees); setNotes(r.notes); setSheets(r.entrySheets); setSource(`${f.name} · শিট ${r.sheet}`); setStep(3); }
     catch (e) { setErr(e instanceof Error ? e.message : 'ফাইলটি পড়া যায়নি।'); }
     finally { setBusy(false); if (fileRef.current) fileRef.current.value = ''; }
   };
@@ -110,9 +114,9 @@ export default function EmployeeImportPage({ existing, onImport, onClose }: Prop
       else if (keys.some(k => taken.has(k))) { kind = 'exists'; why.push('এই কার্ড নং / আইডি নং আগে থেকেই আছে'); }
       else if (keys.some(k => inFile.has(k))) { kind = 'dupfile'; why.push('ফাইলের আগের সারিতে একই কার্ড নং / আইডি নং'); }
       if (kind === 'ok') keys.forEach(k => inFile.add(k));
-      return { emp, kind, why, ready: documentReadiness({ ...DEFAULTS, ...emp.values }) };
+      return { emp, kind, why, ready: documentReadiness({ ...DEFAULTS, ...emp.values }, sheets.education ? { education: emp.education.length } : undefined) };
     });
-  }, [emps, existing]);
+  }, [emps, existing, sheets]);
   const good = plan.filter(p => p.kind === 'ok');
   const count = (k: Kind) => plan.filter(p => p.kind === k).length;
   const run = async () => { setBusy(true); try { setDone(await onImport(good.map(p => p.emp))); } finally { setBusy(false); } };
@@ -141,7 +145,7 @@ export default function EmployeeImportPage({ existing, onImport, onClose }: Prop
       {/* ১ ── columns */}
       {step === 1 && (
         <div style={card}>
-          <Head no="১" title="কলাম নির্বাচন" sub="কার্ড নং, নাম ও যোগদানের তারিখ সবসময় থাকবে। শিক্ষা ও অভিজ্ঞতার টেবিল এই ইমপোর্টে নেই।" />
+          <Head no="১" title="কলাম নির্বাচন" sub="কার্ড নং, নাম ও যোগদানের তারিখ সবসময় থাকবে। শিক্ষা ও অভিজ্ঞতা: ফাইলে Education ও Previous Jobs শিট দিন (প্রতি সারিতে Card No) — টেমপ্লেটে দুটো শিটই আছে।" />
           <div style={{ padding: 18, display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 270px', gap: 18, alignItems: 'start' }} className="ei-grid">
             <style>{`@media (max-width:900px){.ei-grid{grid-template-columns:minmax(0,1fr) !important}.ei-cols{grid-template-columns:repeat(2,minmax(0,1fr)) !important}}`}</style>
             <div style={{ minWidth: 0 }}>
@@ -203,7 +207,7 @@ export default function EmployeeImportPage({ existing, onImport, onClose }: Prop
                 ))}
               </div>
               <button type="button" onClick={() => { void copyHeader(); }} style={{ ...btn, width: '100%', marginBottom: 6, color: copied ? OK : '#334155' }}>{copied ? '✓ কপি হয়েছে' : 'হেডার সারি কপি করুন'}</button>
-              <button type="button" onClick={() => downloadColumnTemplate(cols)} style={{ ...btn, width: '100%' }}>Excel টেমপ্লেট ডাউনলোড (.xlsx)</button>
+              <button type="button" onClick={() => { void downloadColumnTemplate(cols); }} style={{ ...btn, width: '100%' }}>Excel টেমপ্লেট ডাউনলোড (.xlsx)</button>
             </div>
           </div>
           <div style={{ padding: '12px 18px', borderTop: `1px solid ${SOFT}`, display: 'flex', justifyContent: 'flex-end' }}>
@@ -227,7 +231,7 @@ export default function EmployeeImportPage({ existing, onImport, onClose }: Prop
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 12 }}>
               <button type="button" style={btn} onClick={() => setStep(1)}>← কলাম নির্বাচন</button>
               <span style={{ flex: 1 }} />
-              <button type="button" style={btn} onClick={() => downloadColumnTemplate(cols)} title="নির্বাচিত কলামের হেডারসহ ফাঁকা Excel ফাইল">⬇ Excel ফাইল ডাউনলোড (হেডারসহ)</button>
+              <button type="button" style={btn} onClick={() => { void downloadColumnTemplate(cols); }} title="নির্বাচিত কলামের হেডারসহ ফাঁকা Excel ফাইল">⬇ Excel ফাইল ডাউনলোড (হেডারসহ)</button>
               <button type="button" style={btn} disabled={busy} onClick={() => fileRef.current?.click()}>{busy ? 'পড়া হচ্ছে…' : '⬆ Excel ফাইল আপলোড (হেডারসহ)'}</button>
               <button type="button" style={primary} onClick={fromPaste}>যাচাই করুন →</button>
             </div>
@@ -254,6 +258,11 @@ export default function EmployeeImportPage({ existing, onImport, onClose }: Prop
                     <span key={k} style={{ fontSize: 12, fontWeight: 700, padding: '3px 10px', borderRadius: 12, background: KIND[k].bg, color: KIND[k].color }}>{KIND[k].label} {count(k)}</span>
                   ))}
                 </div>
+                {notes.length > 0 && (
+                  <div role="status" style={{ marginBottom: 10, padding: '8px 12px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, fontSize: 12.5, color: '#92400e' }}>
+                    {notes.map((m, k) => <div key={k}>⚠ {m}</div>)}
+                  </div>
+                )}
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10, fontSize: 12 }}>
                   <b style={{ color: NAVY }}>ডকুমেন্ট প্রস্তুতি ({good.length}টি ঠিক সারির মধ্যে):</b>
                   {DOC_DEFS.map(d => {
@@ -265,7 +274,7 @@ export default function EmployeeImportPage({ existing, onImport, onClose }: Prop
                 <div style={{ fontSize: 11.5, color: MUTE, marginBottom: 8 }}>ছবি Excel-এ আসে না — সংরক্ষণের পর ফর্মে সংযুক্ত করুন (মেডিকেল ফিটনেস ও আইডি কার্ডে লাগে)। সারির ডকুমেন্ট ট্যাগের ওপর মাউস রাখলে কী কী তথ্য নেই দেখা যাবে।</div>
                 <div style={{ border: `1px solid ${SOFT}`, borderRadius: 8, overflow: 'auto', maxHeight: '52vh' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                    <thead><tr>{['#', 'নাম', 'কার্ড নং', 'আইডি নং', 'যোগদান', 'পদবি', 'মোবাইল', 'ডকুমেন্ট', 'অবস্থা'].map(h => <th key={h} style={{ position: 'sticky', top: 0, padding: '7px 10px', background: '#f8fafc', borderBottom: `1px solid ${SOFT}`, textAlign: 'left', fontSize: 11, color: MUTE }}>{h}</th>)}</tr></thead>
+                    <thead><tr>{['#', 'নাম', 'কার্ড নং', 'আইডি নং', 'যোগদান', 'পদবি', 'মোবাইল', ...(sheets.education || sheets.previous ? ['শিক্ষা · অভিজ্ঞতা'] : []), 'ডকুমেন্ট', 'অবস্থা'].map(h => <th key={h} style={{ position: 'sticky', top: 0, padding: '7px 10px', background: '#f8fafc', borderBottom: `1px solid ${SOFT}`, textAlign: 'left', fontSize: 11, color: MUTE }}>{h}</th>)}</tr></thead>
                     <tbody>
                       {plan.map((p, i) => {
                         const v = p.emp.values, c: CSSProperties = { padding: '6px 10px', borderBottom: `1px solid ${SOFT}`, fontSize: 12.5, whiteSpace: 'nowrap' };
@@ -275,6 +284,7 @@ export default function EmployeeImportPage({ existing, onImport, onClose }: Prop
                             <td style={{ ...c, fontWeight: 600 }}>{v.fullNameBengali || v.fullName || '—'}</td>
                             <td style={c}>{v.cardNo || '—'}</td><td style={c}>{v.idNo || '—'}</td>
                             <td style={c}>{v.joiningDate ? formatDMY(v.joiningDate) : '—'}</td><td style={c}>{v.designation || '—'}</td><td style={c}>{v.mobile || '—'}</td>
+                            {(sheets.education || sheets.previous) && <td style={c}>{p.emp.education.length} · {p.emp.previous.length}</td>}
                             <td style={c}>
                               <span style={{ display: 'inline-flex', gap: 3 }}>
                                 {p.ready.map(r => {

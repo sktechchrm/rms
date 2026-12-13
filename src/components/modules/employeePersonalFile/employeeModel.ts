@@ -342,11 +342,14 @@ export const DOC_DEFS: DocDef[] = [
 ];
 
 /** For ONE employee (form values incl. defaults): which needs of each document are still empty. */
-export function documentReadiness(values: Record<string, string>): { id: DocId; label: string; short: string; missing: string[]; total: number; photo: boolean }[] {
-  return DOC_DEFS.map(d => ({
-    id: d.id, label: d.label, short: d.short, total: d.needs.length, photo: Boolean(d.photo),
-    missing: d.needs.filter(nd => !nd.any.some(k => text(values[k]).trim() !== '')).map(nd => nd.label),
-  }));
+export function documentReadiness(values: Record<string, string>, extra?: { education?: number }): { id: DocId; label: string; short: string; missing: string[]; total: number; photo: boolean }[] {
+  return DOC_DEFS.map(d => {
+    const missing = d.needs.filter(nd => !nd.any.some(k => text(values[k]).trim() !== '')).map(nd => nd.label);
+    // the personal info sheet prints the education table: counted only when the file actually has an Education sheet
+    const eduCheck = d.id === 'personal_doc' && extra?.education !== undefined;
+    if (eduCheck && extra.education === 0) missing.push('শিক্ষাগত যোগ্যতা (Education শিট)');
+    return { id: d.id, label: d.label, short: d.short, total: d.needs.length + (eduCheck ? 1 : 0), photo: Boolean(d.photo), missing };
+  });
 }
 
 /** The import columns the chosen documents need (all documents when `ids` is omitted), in catalogue order. */
