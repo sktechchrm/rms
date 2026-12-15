@@ -18,7 +18,7 @@ import { PAY_RULES, formatDMY, money } from './maternityModel';
 import type { MaternityCalc, MaternityIssues } from './maternityModel';
 import { LAW_REFERENCES } from '../../common/Lawreferences';
 import { DateFieldDMY } from '../correctiveAction/CorrectiveActionForm';
-import { StepCard } from '../finalSettlement/SettlementSectionCard';
+import { StepCard, IconAction, ExcelIcon } from '../finalSettlement/SettlementSectionCard';
 import InfoBall from '../livingWage/InfoBall';
 import { font, labelStyle, inputStyle, readStyle, FORM_CSS } from '../livingWage/ui';
 
@@ -28,6 +28,8 @@ interface Props {
   calc: MaternityCalc;
   issues: MaternityIssues;
   showErrors: boolean;
+  /** Opens the Excel import page (many records at once). Omitted while a saved record is being edited. */
+  onBulkImport?: () => void;
 }
 
 /** প্রসূতি কল্যাণ সুবিধা — ধারা ৪৬ ও ৪৭ (shown in the ⓘ next to the benefit line). */
@@ -68,7 +70,7 @@ function Line({ label, amount, info, children }: { label: ReactNode; amount: str
   );
 }
 
-export default function MaternityForm({ data, setData, calc, issues, showErrors }: Props) {
+export default function MaternityForm({ data, setData, calc, issues, showErrors, onBulkImport }: Props) {
   const set = (k: keyof MaternityFormData, v: string) => setData({ ...data, [k]: v });
   const draft = getActiveInstallmentDraft(data.installments, data.activeInstallmentType);
   const setDraft = (field: keyof MaternityInstallment, value: string) =>
@@ -148,7 +150,8 @@ export default function MaternityForm({ data, setData, calc, issues, showErrors 
         )}
 
         {/* ── Employee + dates ── */}
-        <StepCard title="কর্মীর তথ্য ও তারিখ সমূহ">
+        <StepCard title="কর্মীর তথ্য ও তারিখ সমূহ"
+          right={onBulkImport ? <IconAction title="Excel দিয়ে একসাথে অনেক রেকর্ড ইমপোর্ট" tone="green" onClick={onBulkImport}><ExcelIcon /></IconAction> : undefined}>
           <div className="mbf-emp">
             <div>
               <div className="mbf-g2">

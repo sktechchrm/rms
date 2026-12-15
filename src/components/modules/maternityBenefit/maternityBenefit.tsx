@@ -28,6 +28,11 @@ import { getInstallmentEligibility, resolveDefaultInstallment } from './Maternit
 import MaternityBenefitBill from './maternityBill';
 import type { MaternityBillHandle } from './maternityBill';
 import MaternityForm from './MaternityForm';
+import MaternityImportModal from './MaternityImportModal';
+import type { ImportOutcome } from './MaternityImportModal';
+import { buildImportedRecord } from './maternityImport';
+import type { ImportedMaternity } from './maternityImport';
+import { buildMaternityRecord } from './maternityRecord';
 import MaternityStatement from './MaternityStatement';
 import MaternityListPrintView from './MaternityListPrintView';
 import { exportMaternityList, exportMaternityBill } from './maternityExcel';
@@ -65,7 +70,8 @@ export default function MaternityBenefit() {
   const printAreaRef = useRef<HTMLDivElement>(null);
 
   const [authorization, setAuthorization] = useState<AuthorizationState>(DEFAULT_AUTHORIZATION);
-  const [view, setView]       = useState<View>('form');
+  const [view, setView]     = useState<View>('form');
+  const [importOpen, setImportOpen] = useState(false);     // the "Upload data by Excel" dialog
   const [data, setData]       = useState<MaternityFormData>(blankMaternity());
   const [filters, setFilters] = useState<MaternityFilters>(EMPTY_MATERNITY_FILTERS);
   const [showErrors, setShowErrors] = useState(false);
@@ -127,22 +133,9 @@ export default function MaternityBenefit() {
 
   const handlePrint = () => { if (isBill) billRef.current?.print(); else handlePrintList(); };
   const handlePDF   = async () => { if (isBill) await billRef.current?.exportPDF(); else await handleExportListPDF(); };
-  const handleExcel = () => { if (isBill) exportMaternityBill(resolved, calc, fileBase); else exportMaternityList(filteredRows, fileBase); };
+  const handleExcel = () => { if (isBill) void exportMaternityBill(resolved, calc, fileBase); else void exportMaternityList(filteredRows, fileBase); };
 
-  const buildRecord = () => ({
-    employeeName: data.employeeName.trim(), cardNo: data.cardNo, designation: data.designation, department: data.section,
-    joiningDate: data.joiningDate, deliveryDate: data.possibleDeliveryDate,
-    leaveStartDate: resolved.maternityLeaveStartDate, leaveEndDate: resolved.maternityLeaveEndDate,
-    maternitySymptomDate: data.maternitySymptomDate, maternityLeavenoticedDate: data.maternityLeavenoticedDate ?? '',
-    aliveChildren: data.aliveChildren,
-    serviceYears: resolved.serviceYears, serviceMonths: resolved.serviceMonths, serviceDays: resolved.serviceDays,
-    eligibilityStatus: resolved.eligibilityStatus,
-    monthlyWage: data.totalMonthlyWage, dailyGross: resolved.dailyGross, benifitDays: resolved.benifitDays, benefitAmount: resolved.benefitAmount,
-    latestMonth: data.latestMonth, latestYear: data.latestYear,
-    installmentsJson: JSON.stringify(data.installments), activeInstallmentType: data.activeInstallmentType,
-    totalPayable: calc.total.toFixed(2), formDate: data.formDate,
-    preparedBy: authorization.preparedBy, preparedByDesignation: authorization.preparedByDesignation,
-  });
+  const buildRecord = () => buildMaternityRecord(data, resolved, calc, authorization);
 
   /** The installments array after saving: the selected installment is updated in place from the current inputs, or added as paid. */
   const installmentsAfterSave = (): MaternityInstallment[] => {
@@ -174,6 +167,16 @@ export default function MaternityBenefit() {
     });
     setView(goto);
   };
+  /** Excel import: every valid row becomes the same saved record the form's Save writes. Saved one by one — a failure never loses the rest. */
+  const importRecords = async (items: ImportedMaternity[]): Promise<ImportOutcome> => {
+    let saved = 0, failed = 0;
+    for (const it of items) {
+      const ok = await sheets.save(buildImportedRecord(it.values, authorization));
+      if (ok) saved += 1; else failed += 1;
+    }
+    return { saved, failed };
+  };
+
   const byId = (id: string) => sheets.records.find(r => String(r.id ?? '') === id) as unknown as Record<string, unknown> | undefined;
   const editById = (id: string) => { const r = byId(id); if (r) loadRecord(r, 'form'); };
   const billById = (id: string) => { const r = byId(id); if (r) loadRecord(r, 'billBn', true); };
@@ -305,7 +308,16 @@ export default function MaternityBenefit() {
         onExcel={handleExcel}
         lang="bn"
       >
-        {view === 'form' && <MaternityForm data={data} setData={setData} calc={calc} issues={issues} showErrors={showErrors} />}
+        {view === 'form' && (
+          <MaternityForm data={data} setData={setData} calc={calc} issues={issues} showErrors={showErrors}
+            onBulkImport={sheets.editingId ? undefined : () => setImportOpen(true)} />
+        )}
+
+        <MaternityImportModal
+          open={importOpen}
+          existing={allRows.map(r => ({ cardNo: r.cardNo, name: r.name, delivery: r.delivery }))}
+          onImport={importRecords}
+          onClose={imported => { setImportOpen(false); if (imported) { void sheets.reload(); handleReset('statement'); } }} />
 
         {view === 'statement' && (
           <MaternityStatement rows={allRows} filters={filters} onFiltersChange={setFilters}
