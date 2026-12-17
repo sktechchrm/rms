@@ -225,9 +225,9 @@ export interface SubCondition {
 // law-reference note already in this file: 'হাজিরা বোনাস ৭২৫ টাকা।'
 // Renamed for clarity so this can't happen again.
 const DEFAULT_ATTENDANCE_BONUS = 725;
-const DEFAULT_MEDICAL = 750;
-const DEFAULT_TRANSPORT = 450;
-const DEFAULT_FOOD = 1250;
+// The medical / transport / food allowance defaults are NOT defined here: they come from utils/sharedFormulas.ts
+// (DEFAULT_MEDICAL_ALLOWANCE, DEFAULT_TRANSPORT_ALLOWANCE, DEFAULT_FOOD_ALLOWANCE) — the same constants Final Settlement
+// and the basic-from-gross formula use, so changing them there changes every module at once.
 
 const WORKING_DAYS_PER_MONTH = 30;
 // AUDIT FIX (consolidation): WORKING_HOURS_PER_MONTH, OVERTIME_MULTIPLIER,
@@ -297,9 +297,9 @@ export const initialFormData: EmployeeFormData = {
   // Salary Components
   basicSalary: '',
   houseRent: '',
-  medicalAllowance: String(DEFAULT_MEDICAL),
-  transportAllowance: String(DEFAULT_TRANSPORT),
-  foodAllowance: String(DEFAULT_FOOD),
+  medicalAllowance: String(DEFAULT_MEDICAL_ALLOWANCE),
+  transportAllowance: String(DEFAULT_TRANSPORT_ALLOWANCE),
+  foodAllowance: String(DEFAULT_FOOD_ALLOWANCE),
   
   // Physical
   height: '',
@@ -440,7 +440,7 @@ export const calculateWageComponents = (
  */
 export const getSalaryBreakdown = (formData: EmployeeFormData): SalaryBreakdown => {
   // grossSalary is the new বেতন বিভাজন field; fall back to salary if not set
-  const totalSalary = parseNumber((formData as any).grossSalary || 0);
+  const totalSalary = parseNumber(formData.grossSalary || 0);
   const food = parseNumber(formData.foodAllowance);
   const medical = parseNumber(formData.medicalAllowance);
   const transport = parseNumber(formData.transportAllowance);
@@ -448,9 +448,9 @@ export const getSalaryBreakdown = (formData: EmployeeFormData): SalaryBreakdown 
   const components = calculateWageComponents(totalSalary, food, medical, transport);
 
   // AUDIT FIX: calculateWageComponents() -> calculateBasicFromGross()
-  // already falls back to DEFAULT_TOTAL_ALLOWANCES (2450) internally
+  // already falls back to DEFAULT_TOTAL_ALLOWANCES (food + medical + transport defaults) internally
   // when food+medical+transport are all 0/empty, so the computed basic
-  // salary correctly assumes 2450 was deducted — but the DISPLAYED
+  // salary correctly assumes those defaults were deducted — but the DISPLAYED
   // itemized lines (গ/ঘ/ঙ) were showing the raw 0 values regardless,
   // so the printed breakdown didn't sum to মোট (confirmed against a
   // real exported appointment letter: basic+houseRent = 13,080 but মোট

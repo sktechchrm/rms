@@ -39,10 +39,10 @@ export const DEFAULT_OT_MULTIPLIER = 2;
 // caller with real figures (food+medical+transport actually known) should
 // keep passing that real sum — this fallback exists so "no data available"
 // doesn't silently become "zero allowances" (which understates Basic).
-export const DEFAULT_FOOD_ALLOWANCE      = 1250;
-export const DEFAULT_MEDICAL_ALLOWANCE   = 750;
-export const DEFAULT_TRANSPORT_ALLOWANCE = 450;
-export const DEFAULT_TOTAL_ALLOWANCES    = DEFAULT_FOOD_ALLOWANCE + DEFAULT_MEDICAL_ALLOWANCE + DEFAULT_TRANSPORT_ALLOWANCE; // 2450
+export const DEFAULT_FOOD_ALLOWANCE      = 1500;
+export const DEFAULT_MEDICAL_ALLOWANCE   = 1000;
+export const DEFAULT_TRANSPORT_ALLOWANCE = 730;
+export const DEFAULT_TOTAL_ALLOWANCES    = DEFAULT_FOOD_ALLOWANCE + DEFAULT_MEDICAL_ALLOWANCE + DEFAULT_TRANSPORT_ALLOWANCE; // 3230
 
 /**
  * Derives basic salary from gross salary and allowances.
@@ -51,8 +51,8 @@ export const DEFAULT_TOTAL_ALLOWANCES    = DEFAULT_FOOD_ALLOWANCE + DEFAULT_MEDI
  * the standard split most Bangladesh RMG factories use).
  *
  * allowances fallback: if a caller doesn't have real allowance data and
- * passes 0 (or omits it), this uses DEFAULT_TOTAL_ALLOWANCES (2450 =
- * 1250+750+450) instead of silently treating "unknown" as "zero" — a
+ * passes 0 (or omits it), this uses DEFAULT_TOTAL_ALLOWANCES (3230 =
+ * 1500+1000+730) instead of silently treating "unknown" as "zero" — a
  * caller WITH real figures should keep passing that actual sum, which is
  * used as-is (this fallback only kicks in when allowances is falsy).
  */

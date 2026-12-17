@@ -19,6 +19,7 @@ import type { DbRecord } from '../../../database/DatabaseFactory';
 import type { EmployeeFormData } from './FinalSettlementDataTypes';
 import { STATIC_DATA } from './FinalSettlementDataTypes';
 import { toDateInput } from '../../../utils/dateUtils';
+import { DEFAULT_FOOD_ALLOWANCE, DEFAULT_MEDICAL_ALLOWANCE, DEFAULT_TRANSPORT_ALLOWANCE } from '../../../utils/sharedFormulas';
 import {
   calculateServiceDuration, calculateTotalDays, calculateBenefitYears, calculateWageComponents, calculateServiceCompensation,
   calculateDeathCompensation, calculateEarnedLeave, calculateNoticePay, calculateNoticeDeduction, calculateLastMonthSalary,
@@ -98,7 +99,7 @@ export function blankSettlement(): EmployeeFormData {
   return {
     employeeName: '', cardNo: '', designation: '', section: '', joiningDate: '', lastAttendance: '', settlementDate: todayIso(), terminationType: '',
     serviceYears: '', benefitYears: '', serviceMonths: '', serviceDays: '', totalDays: '', absentDays: '',
-    basicWage: '', houseRent: '', foodAllowance: '1250', medicalAllowance: '750', transportAllowance: '450', totalMonthlyWage: '', dailyBasic: '', dailyGross: '',
+    basicWage: '', houseRent: '', foodAllowance: String(DEFAULT_FOOD_ALLOWANCE), medicalAllowance: String(DEFAULT_MEDICAL_ALLOWANCE), transportAllowance: String(DEFAULT_TRANSPORT_ALLOWANCE), totalMonthlyWage: '', dailyBasic: '', dailyGross: '',
     elQty: '', noticePayDay: '', noticeDeductionDay: '', earnedLeave: '', serviceCompensation: '', deathCompensation: '',
     layOffDays: '', layOffCompensation: '', gratuityAmount: '', gratuityDaysPerYear: '', paymentMethod: 'compensation',
     noticePay: '', others: '', advanceDeduction: '', noticeDeduction: '', otherDeduction: '', totalDeductions: '',
