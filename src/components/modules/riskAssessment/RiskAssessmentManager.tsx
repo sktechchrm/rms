@@ -26,6 +26,7 @@ import RiskAssessmentPrintView from './RiskAssessmentPrintView';
 import RiskAssessmentChartPrintView from './RiskAssessmentChartPrintView';
 import RiskAssessmentTeamPrintView from './RiskAssessmentTeamPrintView';
 import { exportRiskExcel } from './riskExcel';
+import RiskExcelImportModal from './RiskExcelImportModal';
 import { exportToPDF } from '../../../utils/pdfExport';
 import { toDateInput } from '../../../utils/dateUtils';
 import { BASE_PRINT_CSS } from '../../../utils/printCSS';
@@ -75,6 +76,7 @@ export default function RiskAssessmentManager() {
   const [data,          setData]          = useState<RiskAssessmentData>(blankRiskAssessment());
   const [filters,       setFilters]       = useState<RiskFilters>(EMPTY_RISK_FILTERS);
   const [submissionDate, setSubmissionDate] = useState(todayIso());   // ISO yyyy-mm-dd
+  const [showImport,    setShowImport]    = useState(false);            // "Upload data by Excel" dialog
 
   // Currently filtered + sorted list — single source for Statement print, Print Preview, PDF and Excel.
   const filteredRecords = useMemo(
@@ -157,6 +159,22 @@ export default function RiskAssessmentManager() {
       preparedBy:                   authorization.preparedBy,
       preparedByDesignation:        authorization.preparedByDesignation,
     };
+  };
+
+  // Bulk import: each Excel row is saved like a form entry (score / level already calculated).
+  const handleImportRows = async (rows: Record<string, string>[]) => {
+    let saved = 0, failed = 0;
+    for (const row of rows) {
+      const ok = await sheets.save({
+        ...row,
+        date:                  todayIso(),
+        preparedBy:            authorization.preparedBy,
+        preparedByDesignation: authorization.preparedByDesignation,
+      });
+      if (ok) saved += 1; else failed += 1;
+    }
+    if (saved > 0) sheets.reload();
+    return { saved, failed };
   };
 
   const billItems = [
@@ -252,6 +270,7 @@ export default function RiskAssessmentManager() {
             data={data}
             setData={setData}
             savedSections={sheets.records.map(r => String(r.section ?? ''))}
+            onImportExcel={() => setShowImport(true)}
           />
         )}
 
@@ -261,6 +280,7 @@ export default function RiskAssessmentManager() {
             filters={filters}
             onFiltersChange={setFilters}
             onExportExcel={() => exportRiskExcel(filteredRecords, `RiskAssessment_${todayIso()}`)}
+            onImportExcel={() => setShowImport(true)}
             onEdit={(rec: DbRecord) => {
               sheets.setEditingId(String(rec.id ?? ''));
               setData(p => recordToFormData(rec as unknown as Record<string, unknown>, p));
@@ -320,6 +340,12 @@ export default function RiskAssessmentManager() {
           </div>
         )}
       </ModuleShell>
+
+      <RiskExcelImportModal
+        open={showImport}
+        onClose={() => setShowImport(false)}
+        onImport={handleImportRows}
+      />
     </>
   );
 }

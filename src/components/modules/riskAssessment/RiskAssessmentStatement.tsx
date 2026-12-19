@@ -17,6 +17,7 @@ import {
   type RiskFilters, type RiskSortField, type RiskLevelName,
 } from './types';
 import { DateFieldDMY } from '../correctiveAction/CorrectiveActionForm';
+import { ExcelIcon } from './RiskAssessmentForm';
 
 const font = "'Noto Sans Bengali', Arial, sans-serif";
 const CONTROL_H = 34;
@@ -194,10 +195,12 @@ interface Props {
   onEdit: (rec: DbRecord) => void;
   onDelete: (id: string) => void;
   onExportExcel?: () => void;
+  /** Opens the "Upload data by Excel" dialog. */
+  onImportExcel?: () => void;
 }
 
 export default function RiskAssessmentStatement({
-  records, filters = EMPTY_RISK_FILTERS, onFiltersChange = () => {}, onEdit, onDelete, onExportExcel,
+  records, filters = EMPTY_RISK_FILTERS, onFiltersChange = () => {}, onEdit, onDelete, onExportExcel, onImportExcel,
 }: Props) {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [toolbarH, setToolbarH] = useState(0);
@@ -394,6 +397,15 @@ export default function RiskAssessmentStatement({
             );
           })}
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 12 }}>
+            {onImportExcel && (
+              <button
+                type="button" className="ras-ctl" onClick={onImportExcel} title="Upload data by Excel"
+                style={{
+                  height: 28, padding: '0 12px', display: 'inline-flex', alignItems: 'center', gap: 6, background: '#fff', color: '#166534',
+                  border: '1px solid #166534', borderRadius: 7, fontSize: 12, fontFamily: font, fontWeight: 600, cursor: 'pointer',
+                }}
+              ><ExcelIcon size={14} /> Upload Excel</button>
+            )}
             {onExportExcel && (
               <button
                 type="button" className="ras-ctl" onClick={onExportExcel} disabled={filtered.length === 0} title="Download the filtered list as Excel"
