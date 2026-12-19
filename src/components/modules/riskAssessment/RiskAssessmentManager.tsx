@@ -180,7 +180,7 @@ export default function RiskAssessmentManager() {
   const billItems = [
     { id: 'tracking',   label: 'স্টেটমেন্ট (তালিকা)',          onClick: () => setActiveStep('tracking') },
     { id: 'printList',  label: 'প্রিন্ট প্রিভিউ — তালিকা',      onClick: () => setActiveStep('printList') },
-    { id: 'printChart', label: 'প্রিন্ট প্রিভিউ — সেকশন চার্ট', onClick: () => setActiveStep('printChart') },
+    { id: 'printChart', label: 'প্রিন্ট প্রিভিউ — বিভাগ / ক্ষেত্র চার্ট', onClick: () => setActiveStep('printChart') },
     { id: 'printTeam',  label: 'প্রিন্ট প্রিভিউ — দলীয় রিপোর্ট',  onClick: () => setActiveStep('printTeam') },
   ];
   const isBillActive = activeStep === 'tracking' || activeStep === 'printList' || activeStep === 'printChart' || activeStep === 'printTeam';
@@ -238,10 +238,10 @@ export default function RiskAssessmentManager() {
         }}
         updateModule="riskassessment"
         updateLabel="ঝুঁকি এন্ট্রি খুঁজুন"
-        updateSearchPlaceholder="সেকশন বা আইডি দিয়ে খুঁজুন..."
+        updateSearchPlaceholder="বিভাগ / ক্ষেত্র বা আইডি দিয়ে খুঁজুন..."
 
         calcRows={[
-          { label: 'সেকশন',        value: data.section || '—' },
+          { label: 'বিভাগ / ক্ষেত্র',        value: data.section || '—' },
           { label: 'ঝুঁকির উৎস',   value: data.source || '—' },
           { label: 'ঝুঁকির মাত্রা', value: l && s ? `${l * s} (${level})` : '—' },
         ]}
@@ -279,8 +279,6 @@ export default function RiskAssessmentManager() {
             records={sheets.records}
             filters={filters}
             onFiltersChange={setFilters}
-            onExportExcel={() => exportRiskExcel(filteredRecords, `RiskAssessment_${todayIso()}`)}
-            onImportExcel={() => setShowImport(true)}
             onEdit={(rec: DbRecord) => {
               sheets.setEditingId(String(rec.id ?? ''));
               setData(p => recordToFormData(rec as unknown as Record<string, unknown>, p));
@@ -309,7 +307,7 @@ export default function RiskAssessmentManager() {
           </div>
         )}
 
-        {/* Print Preview — two pages: register (তালিকা) and section-wise chart */}
+        {/* Print Preview — two pages: register (তালিকা) and department/area-wise chart */}
         {(activeStep === 'printList' || activeStep === 'printChart' || activeStep === 'printTeam') && (
           <div id="printable-area" ref={printAreaRef}>
             {activeStep === 'printChart' ? (

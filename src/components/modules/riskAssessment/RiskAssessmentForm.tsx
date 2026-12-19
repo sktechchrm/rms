@@ -130,7 +130,7 @@ export default function RiskAssessmentForm({ data, setData, savedSections = [], 
 
         {/* Row 1 — where, what, how likely, how severe */}
         <div style={fieldWrap}>
-          <label style={labelStyle}>সেকশন / বিভাগ *</label>
+          <label style={labelStyle}>বিভাগ / ক্ষেত্র *</label>
           <input list="ra-section-list" value={data.section} onChange={e => set('section', e.target.value)}
             placeholder="নির্বাচন বা লিখুন" autoComplete="off" style={inputStyle} />
           <datalist id="ra-section-list">{sectionOptions.map(x => <option key={x} value={x} />)}</datalist>

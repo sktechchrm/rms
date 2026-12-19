@@ -31,8 +31,9 @@ interface Props {
 const TH = 'border border-black px-2 py-2 text-center font-bold';
 const TD = 'border border-black px-2 py-1.5 align-top';
 const wrap: React.CSSProperties = { wordBreak: 'break-word', overflowWrap: 'anywhere' };
-const dash = (v: unknown) => String(v ?? '') || '—';
-const NO_SECTION = 'সেকশন উল্লেখ নেই';
+const dash = (v: unknown) => String(v ?? '').trim();
+const person = (n: unknown, d: unknown) => [n, d].map(x => String(x ?? '').trim()).filter(Boolean).join(', ');
+const NO_SECTION = 'বিভাগ / ক্ষেত্র উল্লেখ নেই';
 
 const LEVEL_COLOR: Record<RiskLevelName, { bg: string; fg: string }> = {
   'অত্যন্ত উচ্চ': { bg: '#7f1d1d', fg: '#ffffff' },
@@ -109,13 +110,13 @@ function SectionPage({ name, entries, index, total, factoryName, factoryAddress 
       <FactoryHeader factoryName={factoryName} factoryAddress={factoryAddress} />
 
       <div className="text-center mt-3 mb-2">
-        <h2 className="text-lg font-bold underline decoration-2 underline-offset-2">ঝুঁকি মূল্যায়ন — সেকশন: {name}</h2>
+        <h2 className="text-lg font-bold underline decoration-2 underline-offset-2">ঝুঁকি মূল্যায়ন — বিভাগ / ক্ষেত্র: {name}</h2>
         <div
           className="text-xs text-gray-700 mt-2"
           style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 24, textAlign: 'left', lineHeight: 1.6 }}
         >
           <div style={{ minWidth: 0 }}>
-            <div><strong>সেকশন টিম:</strong> {team.length ? team.join(' | ') : '—'}</div>
+            <div><strong>বিভাগ / ক্ষেত্রের টিম:</strong> {team.length ? team.join(' | ') : '—'}</div>
             <div>
               <strong>মোট ঝুঁকি:</strong> {toBn(entries.length)}
               {LEVELS_DESC.map(lv => counts[lv] > 0 && <span key={lv}> | <strong>{lv}:</strong> {toBn(counts[lv])}</span>)}
@@ -123,7 +124,7 @@ function SectionPage({ name, entries, index, total, factoryName, factoryAddress 
             </div>
           </div>
           <div style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-            <strong>সেকশন:</strong> {toBn(index + 1)} / {toBn(total)}
+            <strong>বিভাগ / ক্ষেত্র:</strong> {toBn(index + 1)} / {toBn(total)}
           </div>
         </div>
       </div>
@@ -157,7 +158,7 @@ function SectionPage({ name, entries, index, total, factoryName, factoryAddress 
                   {actionDate && <div className="font-semibold" style={{ fontSize: 9 }}>{actionDate}</div>}
                 </td>
                 <td className={TD} style={wrap}>
-                  {dash(r.responsiblePersonName)}{r.responsiblePersonDesignation ? `, ${r.responsiblePersonDesignation}` : ''}
+                  {person(r.responsiblePersonName, r.responsiblePersonDesignation)}
                 </td>
               </tr>
             );
@@ -167,7 +168,7 @@ function SectionPage({ name, entries, index, total, factoryName, factoryAddress 
 
       <div style={{ marginTop: 28, display: 'flex', justifyContent: 'flex-end' }}>
         <div style={{ width: 240, textAlign: 'center', fontSize: 11 }}>
-          <div style={{ borderTop: '1px solid #000', paddingTop: 4 }}>সেকশন ইনচার্জের স্বাক্ষর ও তারিখ</div>
+          <div style={{ borderTop: '1px solid #000', paddingTop: 4 }}>বিভাগ / ক্ষেত্র ইনচার্জের স্বাক্ষর ও তারিখ</div>
         </div>
       </div>
     </section>

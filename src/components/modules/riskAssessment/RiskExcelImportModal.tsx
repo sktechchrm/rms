@@ -100,8 +100,8 @@ export default function RiskExcelImportModal({ open, onClose, onImport }: Props)
         <div style={stepRow}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}><span style={stepNo}>1</span><span style={stepTitle}>Download the template</span></div>
           <p style={{ fontSize: 12, color: '#475569', lineHeight: 1.55, margin: '0 0 10px' }}>
-            Fill the “Risk Import” sheet. Required: Section, Identified Hazard, Likelihood (1–5) and Severity (1–5).
-            Leave Section blank to repeat the one above. Risk score and level are calculated automatically.
+            Fill the “Risk Import” sheet. Required: বিভাগ / ক্ষেত্র, Identified Hazard, Likelihood (1–5) and Severity (1–5).
+            Leave বিভাগ / ক্ষেত্র blank to repeat the one above. Risk score and level are calculated automatically.
             Dates are dd-mm-yyyy.
           </p>
           <button type="button" onClick={() => { void downloadRiskTemplate(); }} style={blueBtn}>⬇ Download template (.xlsx)</button>

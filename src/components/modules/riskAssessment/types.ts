@@ -119,7 +119,7 @@ export function normalizeLevel(v: unknown): RiskLevel {
 /** "৩ × ৪ = ১২ (উচ্চ)" — or just the level when likelihood/severity are missing. */
 export function assessmentText(l: number | null, s: number | null, level: RiskLevel): string {
   if (l && s) return `${toBn(l)} × ${toBn(s)} = ${toBn(l * s)}${level ? ` (${level})` : ''}`;
-  return level || '—';
+  return level || '';
 }
 
 // ─── Entries + shared filters ────────────────────────────────────────────────
