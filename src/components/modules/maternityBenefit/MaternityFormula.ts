@@ -7,7 +7,10 @@
    which all other modules already reference.
 ========================================================= */
 import { MaternityFormData, MATERNITY_CONSTANTS, getActiveInstallmentDraft } from './MaternityBenefitTypes';
-import { SALARY_MONTHLY_DAYS, calculateServiceDuration as sharedServiceDuration, calculateEarnedLeaveAmount } from '../../../utils/sharedFormulas';
+import {
+  SALARY_MONTHLY_DAYS, calculateServiceDuration as sharedServiceDuration, calculateEarnedLeaveAmount,
+  WORKING_DAYS_PER_MONTH, workingDailyRate, calendarDailyRate, getYearRange,
+} from '../../../utils/sharedFormulas';
 
 export class MaternityFormula {
 
@@ -56,7 +59,7 @@ export class MaternityFormula {
   static calculateDailyGross(monthlyWage: string): string {
     const wage = Number(monthlyWage);
     if (!wage) return '0';
-    return (wage / MATERNITY_CONSTANTS.MONTHLY_WORKING_DAYS).toFixed(2);
+    return workingDailyRate(wage).toFixed(2);          // ÷ 26 — the common working-day rate
   }
 
   /** Pre/post delivery benefit = days × daily gross. */
@@ -78,7 +81,7 @@ export class MaternityFormula {
     const dailyWage      = Number(dailyGross || 0);
     const yearNum        = parseInt(year)   || new Date().getFullYear();
     const totalMonthDays = SALARY_MONTHLY_DAYS(month, yearNum);
-    return earnedDays * ((dailyWage * MATERNITY_CONSTANTS.MONTHLY_WORKING_DAYS) / totalMonthDays);
+    return earnedDays * ((dailyWage * WORKING_DAYS_PER_MONTH) / totalMonthDays);
   }
 
   /**
@@ -89,8 +92,7 @@ export class MaternityFormula {
   static calculateOtherBenefits(value: string, type: string, monthlyWage: string): number {
     const numValue  = Number(value || 0);
     if (type === 'টাকা') return numValue;
-    const dailyWage = Number(monthlyWage || 0) / MATERNITY_CONSTANTS.TOTAL_MONTHLY_DAYS;
-    return numValue * dailyWage;
+    return numValue * calendarDailyRate(Number(monthlyWage || 0));        // ÷ 30 — the common calendar-day rate
   }
 
   /**
@@ -156,15 +158,10 @@ export class MaternityFormula {
   }
 
   /**
-   * Year options for dropdowns — dynamic, never a fixed list: from next year down to FIRST_YEAR,
-   * so the list grows by itself every January. `selected` (a saved year outside the range) is always kept.
+   * Year options for dropdowns — newest first. The list itself (2019 … next year, plus a saved year outside it) is the
+   * common getYearRange() in utils/sharedFormulas.ts, shared by every module.
    */
   static getYearOptions(selected: string | number = ''): number[] {
-    const FIRST_YEAR = 2019;
-    const last = new Date().getFullYear() + 1;
-    const list = Array.from({ length: last - FIRST_YEAR + 1 }, (_, i) => last - i);
-    const extra = parseInt(String(selected), 10);
-    if (Number.isFinite(extra) && extra > 0 && !list.includes(extra)) list.push(extra);
-    return list.sort((a, b) => b - a);
+    return getYearRange(selected).reverse();
   }
 }

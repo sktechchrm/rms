@@ -1,6 +1,6 @@
 import { FACTORY_NAME_BN, FACTORY_ADDRESS_BN } from '../../../factories/FactoryRegistry';
 import { toBanglaNumber } from '../../../utils/bnEnDate';
-import { calculateBasicFromGross, calculateHourlyOvertimeRate, DEFAULT_FOOD_ALLOWANCE, DEFAULT_MEDICAL_ALLOWANCE, DEFAULT_TRANSPORT_ALLOWANCE } from '../../../utils/sharedFormulas';
+import { calculateBasicFromGross, calculateHourlyOvertimeRate, resolveAllowances } from '../../../utils/sharedFormulas';
 // employee.types.ts (Optimized & Standard)
 
 // ============= INTERFACES =============
@@ -297,9 +297,12 @@ export const initialFormData: EmployeeFormData = {
   // Salary Components
   basicSalary: '',
   houseRent: '',
-  medicalAllowance: String(DEFAULT_MEDICAL_ALLOWANCE),
-  transportAllowance: String(DEFAULT_TRANSPORT_ALLOWANCE),
-  foodAllowance: String(DEFAULT_FOOD_ALLOWANCE),
+  // Medical / transport / food allowances are NOT typed into the personal file any more and a new record stores none:
+  // effectiveAllowances() below resolves them from utils/sharedFormulas.ts every time, so a change there reaches every
+  // employee. (Records saved earlier keep the values they stored.)
+  medicalAllowance: '',
+  transportAllowance: '',
+  foodAllowance: '',
   
   // Physical
   height: '',
@@ -438,6 +441,15 @@ export const calculateWageComponents = (
 /**
  * Get calculated salary breakdown
  */
+/**
+ * The medical / transport / food allowance of an employee, as numbers:
+ *   · a record that STORES allowances (saved before they were removed from the form) keeps its own figures;
+ *   · every other record uses the company standard — DEFAULT_MEDICAL / TRANSPORT / FOOD_ALLOWANCE in utils/sharedFormulas.ts.
+ * Used by the personal-file view and by the appointment letter, so both always show the same breakdown.
+ */
+export const effectiveAllowances = (f: Pick<EmployeeFormData, 'medicalAllowance' | 'transportAllowance' | 'foodAllowance'>) =>
+  resolveAllowances(parseNumber(f.foodAllowance), parseNumber(f.medicalAllowance), parseNumber(f.transportAllowance));
+
 export const getSalaryBreakdown = (formData: EmployeeFormData): SalaryBreakdown => {
   // grossSalary is the new বেতন বিভাজন field; fall back to salary if not set
   const totalSalary = parseNumber(formData.grossSalary || 0);
@@ -456,10 +468,8 @@ export const getSalaryBreakdown = (formData: EmployeeFormData): SalaryBreakdown 
   // real exported appointment letter: basic+houseRent = 13,080 but মোট
   // showed 15,530 — a silent 2,450 gap). Same fallback now applied to
   // what's actually displayed, so the breakdown is internally consistent.
-  const hasAnyAllowance = food > 0 || medical > 0 || transport > 0;
-  const displayFood      = hasAnyAllowance ? food      : DEFAULT_FOOD_ALLOWANCE;
-  const displayMedical   = hasAnyAllowance ? medical   : DEFAULT_MEDICAL_ALLOWANCE;
-  const displayTransport = hasAnyAllowance ? transport : DEFAULT_TRANSPORT_ALLOWANCE;
+  const shown = effectiveAllowances(formData);
+  const displayFood = shown.food, displayMedical = shown.medical, displayTransport = shown.transport;
 
   return {
     basic: formatCurrencyBn(components.basicWage),

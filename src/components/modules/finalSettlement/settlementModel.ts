@@ -19,7 +19,7 @@ import type { DbRecord } from '../../../database/DatabaseFactory';
 import type { EmployeeFormData } from './FinalSettlementDataTypes';
 import { STATIC_DATA } from './FinalSettlementDataTypes';
 import { toDateInput } from '../../../utils/dateUtils';
-import { DEFAULT_FOOD_ALLOWANCE, DEFAULT_MEDICAL_ALLOWANCE, DEFAULT_TRANSPORT_ALLOWANCE } from '../../../utils/sharedFormulas';
+import { DEFAULT_FOOD_ALLOWANCE, DEFAULT_MEDICAL_ALLOWANCE, DEFAULT_TRANSPORT_ALLOWANCE, getYearRange, incompleteYearDays } from '../../../utils/sharedFormulas';
 import {
   calculateServiceDuration, calculateTotalDays, calculateBenefitYears, calculateWageComponents, calculateServiceCompensation,
   calculateDeathCompensation, calculateEarnedLeave, calculateNoticePay, calculateNoticeDeduction, calculateLastMonthSalary,
@@ -49,7 +49,7 @@ export const LAYOFF_TYPE = 'লে-অফ (১৬)';
 export const isDeathType = (t: string) => t.includes('মৃত্যু');
 export const MONTH_NAMES = STATIC_DATA.bengaliMonths;
 /** 2019 … next year (the old list stopped at 2026). */
-export const yearOptions = () => Array.from({ length: Math.max(2, new Date().getFullYear() - 2019 + 2) }, (_, i) => String(2019 + i));
+export const yearOptions = () => getYearRange().map(String);
 
 export type PayStatus = '' | 'Pending' | 'Paid';
 export const normStatus = (v: unknown): PayStatus => (v === 'Paid' ? 'Paid' : v === 'Pending' ? 'Pending' : '');
@@ -216,7 +216,7 @@ export function validateSettlement(f: EmployeeFormData, s: Settlement): Settleme
   if (n(f.totalMonthlyWage) <= 0) errors.push({ field: 'totalMonthlyWage', text: 'Enter the total monthly wage.' });
 
   if (f.settlementDate && f.lastAttendance && f.settlementDate < f.lastAttendance) warnings.push('The settlement date is before the last attendance date.');
-  if (n(f.absentDays) > s.months * 30 + s.days) warnings.push('Absent days are more than the days of the incomplete year.');
+  if (n(f.absentDays) > incompleteYearDays(s.months, s.days)) warnings.push('Absent days are more than the days of the incomplete year.');
   if (n(f.payableDay) > 0 && (!f.lastMonthName || !f.lastMonthYear)) warnings.push('Choose the last month and year — the last-month wage depends on its calendar days.');
   if (f.terminationType === LAYOFF_TYPE && n(f.layOffDays) <= 0) warnings.push('Enter the lay-off days for the lay-off compensation.');
   // (The "no statutory compensation or gratuity is calculated…" notice was removed on purpose —

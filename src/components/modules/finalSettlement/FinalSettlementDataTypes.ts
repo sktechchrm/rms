@@ -1,4 +1,5 @@
 import { FACTORY_ADDRESS_EN, FACTORY_ADDRESS_BN, COMPANY_OPTIONS } from '../../../factories/FactoryRegistry';
+import { BENGALI_MONTHS, getYearRange } from '../../../utils/sharedFormulas';
 
 export interface EmployeeFormData {
   employeeName: string;
@@ -65,15 +66,9 @@ export interface EmployeeFormData {
 export const STATIC_DATA = {
   companyOptions: COMPANY_OPTIONS.filter(c => c.active).map(c => c.label),
   addressOptions: [FACTORY_ADDRESS_EN, FACTORY_ADDRESS_BN],
-  bengaliMonths: [
-    'জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন',
-    'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'
-  ],
-  // Dynamic: 2019 … next year, so it never stops at a fixed year.
-  en_years: Array.from(
-    { length: Math.max(2, new Date().getFullYear() - 2019 + 2) },
-    (_, i) => String(2019 + i)
-  ),
+  bengaliMonths: BENGALI_MONTHS,
+  // Dynamic: 2019 … next year, so it never stops at a fixed year (the same list every module uses).
+  en_years: getYearRange().map(String),
   // benefitInstallments: [
   //   { value: 'প্রথম কিস্তি', label: 'প্রথম কিস্তি' },
   //   { value: 'দ্বিতীয় কিস্তি', label: 'দ্বিতীয় কিস্তি' },

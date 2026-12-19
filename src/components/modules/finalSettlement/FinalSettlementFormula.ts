@@ -3,8 +3,8 @@ import { EmployeeFormData } from "./FinalSettlementDataTypes";
 // moved to shared utility — imported for local use AND re-exported for backward compatibility.
 import {
   SALARY_MONTHLY_DAYS,
-  calculateBasicFromGross, calculateHourlyOvertimeRate as sharedHourlyOvertimeRate,
-  DEFAULT_HOUSE_RENT_PERCENTAGE, calculateEarnedLeaveAmount,
+  calculateWageBreakdown, calculateHourlyOvertimeRate as sharedHourlyOvertimeRate,
+  calculateEarnedLeaveAmount, calendarDailyRate, incompleteYearDays,
 } from "../../../utils/sharedFormulas";
 export { SALARY_MONTH_DAYS, SALARY_MONTHLY_DAYS, calculateServiceDuration } from "../../../utils/sharedFormulas";
 
@@ -116,7 +116,7 @@ export const calculateLayOffCompensation = (
   dailyBasic: number,
   monthlyHouseRent: number
 ): number => {
-  const dailyHouseRent = monthlyHouseRent / 30;
+  const dailyHouseRent = calendarDailyRate(monthlyHouseRent);
   const perDayRate = (0.5 * dailyBasic) + dailyHouseRent;
   return parseFloat((layOffDays * perDayRate).toFixed(2));
 };
@@ -125,7 +125,7 @@ export const calculateLayOffCompensation = (
  * Calculate total days from months and days minus absent days
  */
 export const calculateTotalDays = (months: number, days: number, absentDays: number): number => {
-  const total = ((months * 30) + days) - absentDays;
+  const total = incompleteYearDays(months, days) - absentDays;
   return Math.max(0, total);
 };
 
@@ -166,10 +166,9 @@ export const calculateWageComponents = (
   // AUDIT FIX (consolidation): basic and OT now come from the single shared
   // formula in utils/sharedFormulas.ts — see that file for why the divisor/
   // hours/multiplier are parameters, not hardcoded here.
-  const basic = calculateBasicFromGross(totalMonthlyWage, foodAllowance + medicalAllowance + transportAllowance);
-  const house = basic * DEFAULT_HOUSE_RENT_PERCENTAGE;
-  const dailyBasic = basic / 30;
-  const dailyGross = totalMonthlyWage / 30;
+  const { basic, houseRent: house } = calculateWageBreakdown(totalMonthlyWage, foodAllowance + medicalAllowance + transportAllowance);
+  const dailyBasic = calendarDailyRate(basic);
+  const dailyGross = calendarDailyRate(totalMonthlyWage);
   const hourlyOvertimeRate = sharedHourlyOvertimeRate(basic);
 
   return {

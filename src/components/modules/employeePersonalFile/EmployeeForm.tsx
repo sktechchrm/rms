@@ -31,7 +31,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, CSSProperties, ReactNode } from 'react';
-import { EmployeeFormData, EducationEntry, PreviousJobEntry, generateEntryId } from './employee.types';
+import { EmployeeFormData, EducationEntry, PreviousJobEntry, generateEntryId, effectiveAllowances } from './employee.types';
+import { calculateBasicFromGross, DEFAULT_HOUSE_RENT_PERCENTAGE } from '../../../utils/sharedFormulas';
 import { PhotoUploadField } from './PrintFiles/PhotoAttach';
 import { REQUIRED_FIELDS, formatDMY } from './employeeModel';
 import type { SectionId } from './employeeModel';
@@ -352,8 +353,10 @@ export default function EmployeeForm({ formData, handleInputChange, setFormData,
   // ── derived values ──
   const age = v('dateOfBirth') ? ageYears(v('dateOfBirth'), new Date()) : null;
   const joinAge = v('dateOfBirth') && v('joiningDate') ? ageYears(v('dateOfBirth'), new Date(v('joiningDate'))) : null;
-  const gross = parseFloat(v('grossSalary')) || 0, medical = parseFloat(v('medicalAllowance')) || 0, transport = parseFloat(v('transportAllowance')) || 0, food = parseFloat(v('foodAllowance')) || 0;
-  const basic = gross > 0 ? (gross - medical - transport - food) / 1.5 : 0, house = basic / 2;
+  // medical / transport / food are the company's fixed allowances (not typed per employee) — see effectiveAllowances()
+  const gross = parseFloat(v('grossSalary')) || 0;
+  const { medical, transport, food, total: allowancesTotal, standard: standardAllowances } = effectiveAllowances(formData);
+  const basic = calculateBasicFromGross(gross, allowancesTotal), house = basic * DEFAULT_HOUSE_RENT_PERCENTAGE;
   const fmt = (x: number) => (x ? x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—');
   const sumOk = gross > 0 && Math.abs(basic + house + medical + transport + food - gross) < 0.05;
 
@@ -554,23 +557,32 @@ export default function EmployeeForm({ formData, handleInputChange, setFormData,
           <>
             <div style={grid}>
               {field('grossSalary', 'মাসিক বেতন (মোট) (৳)', { type: 'number', placeholder: 'মোট মাসিক বেতন' })}
-              {field('medicalAllowance', 'চিকিৎসা ভাতা (৳)', { type: 'number', disabled: true })}
-              {field('transportAllowance', 'যাতায়াত ভাতা (৳)', { type: 'number', disabled: true })}
-              {field('foodAllowance', 'খাদ্য ভাতা (৳)', { type: 'number', disabled: true })}
             </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '14px 0 4px' }}>
-              {[['মূল বেতন', basic], ['বাড়ি ভাড়া (৫০%)', house], ['চিকিৎসা', medical], ['যাতায়াত', transport], ['খাদ্য', food]].map(([l, x]) => (
-                <div key={String(l)} style={{ flex: '1 1 130px', border: `1px solid ${C.soft}`, borderTop: `3px solid ${NAVY}`, borderRadius: 8, background: '#f8fafc', padding: '7px 10px' }}>
-                  <div style={{ fontSize: 11, color: C.mute, fontWeight: 600 }}>{String(l)}</div>
-                  <div style={{ fontSize: 14, fontWeight: 800, color: NAVY, fontVariantNumeric: 'tabular-nums' }}>{fmt(Number(x))}</div>
+            {/* salary breakdown: calculated from the gross; the three allowances are the company standard, not typed */}
+            <div style={{ display: 'flex', alignItems: 'stretch', gap: 8, flexWrap: 'wrap', margin: '14px 0 6px' }}>
+              {([['মূল বেতন', basic], ['বাড়ি ভাড়া (৫০%)', house]] as [string, number][]).map(([l, x]) => (
+                <div key={l} style={{ flex: '1 1 130px', border: `1px solid ${C.soft}`, borderTop: `3px solid ${NAVY}`, borderRadius: 8, background: '#f8fafc', padding: '7px 10px' }}>
+                  <div style={{ fontSize: 11, color: C.mute, fontWeight: 600 }}>{l}</div>
+                  <div style={{ fontSize: 14, fontWeight: 800, color: NAVY, fontVariantNumeric: 'tabular-nums' }}>{fmt(x)}</div>
                 </div>
               ))}
+              <span aria-hidden="true" style={{ width: 1, background: '#94a3b8', alignSelf: 'stretch' }} />
+              {([['চিকিৎসা', medical], ['যাতায়াত', transport], ['খাদ্য', food]] as [string, number][]).map(([l, x]) => (
+                <div key={l} style={{ flex: '1 1 130px', border: `1px dashed ${C.line}`, borderTop: `3px solid ${C.line}`, borderRadius: 8, background: '#fff', padding: '7px 10px' }}>
+                  <div style={{ fontSize: 11, color: C.mute, fontWeight: 600 }}>{l} ভাতা <span style={{ fontSize: 10, color: '#94a3b8' }}>নির্ধারিত</span></div>
+                  <div style={{ fontSize: 14, fontWeight: 800, color: '#334155', fontVariantNumeric: 'tabular-nums' }}>{fmt(x)}</div>
+                </div>
+              ))}
+              <span aria-hidden="true" style={{ width: 1, background: '#94a3b8', alignSelf: 'stretch' }} />
               <div style={{ flex: '1 1 130px', border: `1px solid ${sumOk ? '#86efac' : C.soft}`, borderTop: `3px solid ${sumOk ? '#22c55e' : NAVY}`, borderRadius: 8, background: sumOk ? '#f0fdf4' : '#f8fafc', padding: '7px 10px' }}>
                 <div style={{ fontSize: 11, color: C.mute, fontWeight: 600 }}>মোট</div>
                 <div style={{ fontSize: 14, fontWeight: 800, color: sumOk ? OK : NAVY, fontVariantNumeric: 'tabular-nums' }}>{fmt(gross)}{sumOk ? ' ✓' : ''}</div>
               </div>
             </div>
-            <div style={{ fontSize: 11, color: C.mute, marginBottom: 14 }}>মূল বেতন = (মোট − চিকিৎসা − যাতায়াত − খাদ্য) ÷ ১.৫ · বাড়ি ভাড়া = মূল বেতনের ৫০%</div>
+            <div style={{ fontSize: 11, color: C.mute, marginBottom: 14 }}>
+              মূল বেতন = (মোট − নির্ধারিত ভাতা {fmt(allowancesTotal)}) ÷ ১.৫ · বাড়ি ভাড়া = মূল বেতনের ৫০%
+              {!standardAllowances && <span style={{ color: '#b45309' }}> · এই কর্মীর রেকর্ডে আগে সংরক্ষিত ভাতার হার ব্যবহার হচ্ছে</span>}
+            </div>
             {sub('ব্যাংক ও কর')}
             <div style={grid}>
               {field('tinNumber', 'টিন নম্বর')}
