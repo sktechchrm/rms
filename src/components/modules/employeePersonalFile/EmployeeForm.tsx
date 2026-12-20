@@ -32,7 +32,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, CSSProperties, ReactNode } from 'react';
 import { EmployeeFormData, EducationEntry, PreviousJobEntry, generateEntryId, effectiveAllowances } from './employee.types';
-import { calculateBasicFromGross, DEFAULT_HOUSE_RENT_PERCENTAGE } from '../../../utils/sharedFormulas';
+import { calculateBasicFromGross, calculateHourlyOvertimeRate, calendarDailyRate, DEFAULT_HOUSE_RENT_PERCENTAGE } from '../../../utils/sharedFormulas';
 import { PhotoUploadField } from './PrintFiles/PhotoAttach';
 import { REQUIRED_FIELDS, formatDMY } from './employeeModel';
 import type { SectionId } from './employeeModel';
@@ -88,6 +88,17 @@ const FORM_STYLE = `
 @media (max-width:1100px){.ef-root{--ef-cols:3}}
 @media (max-width:760px){.ef-root{--ef-cols:2}.ef-photo{grid-row:auto !important;grid-column:1 / -1 !important}}
 @media (max-width:480px){.ef-root{--ef-cols:1}}
+.epf-tiles{display:flex;gap:10px;align-items:stretch}
+.epf-tile{flex:1 1 0;min-width:0;padding:9px 10px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0}
+.epf-hl{background:#eef4ff;border-color:#c7d7fe}
+.epf-lab{font-size:11px;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.epf-val{display:flex;align-items:baseline;gap:4px;font-weight:800;font-size:15px;color:#0f172a;font-variant-numeric:tabular-nums;white-space:nowrap;min-width:0}
+.epf-rates{display:flex;align-items:center;gap:8px;flex:3 1 0;min-width:0;border-left:1px solid #94a3b8;padding-left:10px}
+.epf-rates .epf-tile{flex:1 1 0}
+.epf-bar{width:1px;height:30px;background:#cbd5e1;flex:none}
+.epf-tin{border:none;border-bottom:1.5px dashed #94a3b8;background:transparent;outline:none;width:100%;min-width:0;font:inherit;font-weight:800;color:#0f172a;padding:0}
+.epf-tin:focus{border-bottom:1.5px solid #2563eb}
+@media (max-width:1100px){.epf-tiles{flex-wrap:wrap}.epf-tile{flex:1 1 30%}.epf-rates{flex:1 1 100%;border-left:none;padding:0}}
 `;
 const hintStyle: CSSProperties = { fontSize: 11, marginTop: 3, fontFamily: font };
 
@@ -358,6 +369,9 @@ export default function EmployeeForm({ formData, handleInputChange, setFormData,
   const { medical, transport, food, total: allowancesTotal, standard: standardAllowances } = effectiveAllowances(formData);
   const basic = calculateBasicFromGross(gross, allowancesTotal), house = basic * DEFAULT_HOUSE_RENT_PERCENTAGE;
   const fmt = (x: number) => (x ? x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—');
+  const money = (x: number) => x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // daily rates and the hourly overtime rate of the salary row (the same common functions Final Settlement uses)
+  const dailyBasic = calendarDailyRate(basic), dailyGross = calendarDailyRate(gross), otRate = calculateHourlyOvertimeRate(basic);
   const sumOk = gross > 0 && Math.abs(basic + house + medical + transport + food - gross) < 0.05;
 
   // profile card
@@ -555,33 +569,37 @@ export default function EmployeeForm({ formData, handleInputChange, setFormData,
         {/* 5 ── pay & bank */}
         {section('pay', (
           <>
-            <div style={grid}>
-              {field('grossSalary', 'মাসিক বেতন (মোট) (৳)', { type: 'number', placeholder: 'মোট মাসিক বেতন' })}
-            </div>
-            {/* salary breakdown: calculated from the gross; the three allowances are the company standard, not typed */}
-            <div style={{ display: 'flex', alignItems: 'stretch', gap: 8, flexWrap: 'wrap', margin: '14px 0 6px' }}>
-              {([['মূল বেতন', basic], ['বাড়ি ভাড়া (৫০%)', house]] as [string, number][]).map(([l, x]) => (
-                <div key={l} style={{ flex: '1 1 130px', border: `1px solid ${C.soft}`, borderTop: `3px solid ${NAVY}`, borderRadius: 8, background: '#f8fafc', padding: '7px 10px' }}>
-                  <div style={{ fontSize: 11, color: C.mute, fontWeight: 600 }}>{l}</div>
-                  <div style={{ fontSize: 14, fontWeight: 800, color: NAVY, fontVariantNumeric: 'tabular-nums' }}>{fmt(x)}</div>
+            {/* monthly salary — one row: gross (typed) · basic · house rent · the three fixed allowances | daily rates | overtime rate */}
+            <div className="epf-tiles" style={{ fontFamily: font }}>
+              <div className="epf-tile epf-hl" data-field="grossSalary">
+                <label htmlFor="ef-grossSalary" className="epf-lab" style={{ display: 'block' }}>মোট মজুরি বা বেতন{REQUIRED.has('grossSalary') && <span style={{ color: ERR, marginLeft: 3 }} aria-hidden="true">*</span>}</label>
+                <div className="epf-val">
+                  <span>৳</span>
+                  <input id="ef-grossSalary" name="grossSalary" className="epf-tin" type="number" min="0" value={v('grossSalary')} onChange={onChange} onBlur={() => leave('grossSalary')}
+                    aria-required={REQUIRED.has('grossSalary') || undefined} aria-invalid={bad('grossSalary') || undefined}
+                    style={bad('grossSalary') ? { borderBottomColor: ERR } : undefined} />
                 </div>
-              ))}
-              <span aria-hidden="true" style={{ width: 1, background: '#94a3b8', alignSelf: 'stretch' }} />
-              {([['চিকিৎসা', medical], ['যাতায়াত', transport], ['খাদ্য', food]] as [string, number][]).map(([l, x]) => (
-                <div key={l} style={{ flex: '1 1 130px', border: `1px dashed ${C.line}`, borderTop: `3px solid ${C.line}`, borderRadius: 8, background: '#fff', padding: '7px 10px' }}>
-                  <div style={{ fontSize: 11, color: C.mute, fontWeight: 600 }}>{l} ভাতা <span style={{ fontSize: 10, color: '#94a3b8' }}>নির্ধারিত</span></div>
-                  <div style={{ fontSize: 14, fontWeight: 800, color: '#334155', fontVariantNumeric: 'tabular-nums' }}>{fmt(x)}</div>
-                </div>
-              ))}
-              <span aria-hidden="true" style={{ width: 1, background: '#94a3b8', alignSelf: 'stretch' }} />
-              <div style={{ flex: '1 1 130px', border: `1px solid ${sumOk ? '#86efac' : C.soft}`, borderTop: `3px solid ${sumOk ? '#22c55e' : NAVY}`, borderRadius: 8, background: sumOk ? '#f0fdf4' : '#f8fafc', padding: '7px 10px' }}>
-                <div style={{ fontSize: 11, color: C.mute, fontWeight: 600 }}>মোট</div>
-                <div style={{ fontSize: 14, fontWeight: 800, color: sumOk ? OK : NAVY, fontVariantNumeric: 'tabular-nums' }}>{fmt(gross)}{sumOk ? ' ✓' : ''}</div>
+              </div>
+              <div className="epf-tile"><div className="epf-lab">মূল মজুরি</div><div className="epf-val"><span>৳ {money(basic)}</span></div></div>
+              <div className="epf-tile"><div className="epf-lab">বাড়ি ভাড়া</div><div className="epf-val"><span>৳ {money(house)}</span></div></div>
+              <div className="epf-tile" title="কোম্পানির নির্ধারিত হার"><div className="epf-lab">খাদ্য ভাতা</div><div className="epf-val"><span>৳ {food}</span></div></div>
+              <div className="epf-tile" title="কোম্পানির নির্ধারিত হার"><div className="epf-lab">চিকিৎসা ভাতা</div><div className="epf-val"><span>৳ {medical}</span></div></div>
+              <div className="epf-tile" title="কোম্পানির নির্ধারিত হার"><div className="epf-lab">যাতায়াত ভাতা</div><div className="epf-val"><span>৳ {transport}</span></div></div>
+              <div className="epf-rates">
+                <div className="epf-tile"><div className="epf-lab">দৈনিক মূল মজুরি</div><div className="epf-val"><span>৳ {money(dailyBasic)}</span></div></div>
+                <span className="epf-bar" aria-hidden="true" />
+                <div className="epf-tile"><div className="epf-lab">দৈনিক মোট মজুরি</div><div className="epf-val"><span>৳ {money(dailyGross)}</span></div></div>
+                <span className="epf-bar" aria-hidden="true" />
+                <div className="epf-tile"><div className="epf-lab">ওভারটাইম হার (ঘণ্টা)</div><div className="epf-val"><span>৳ {money(otRate)}</span></div></div>
               </div>
             </div>
-            <div style={{ fontSize: 11, color: C.mute, marginBottom: 14 }}>
-              মূল বেতন = (মোট − নির্ধারিত ভাতা {fmt(allowancesTotal)}) ÷ ১.৫ · বাড়ি ভাড়া = মূল বেতনের ৫০%
-              {!standardAllowances && <span style={{ color: '#b45309' }}> · এই কর্মীর রেকর্ডে আগে সংরক্ষিত ভাতার হার ব্যবহার হচ্ছে</span>}
+            {bad('grossSalary') && <div role="alert" style={{ fontSize: 11.5, color: ERR, fontWeight: 600, marginTop: 4 }}>⚠ আবশ্যক</div>}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', fontSize: 11, color: C.mute, margin: '8px 0 14px' }}>
+              <span>
+                মূল বেতন = (মোট − নির্ধারিত ভাতা {fmt(allowancesTotal)}) ÷ ১.৫ · বাড়ি ভাড়া = মূল বেতনের ৫০%
+                {!standardAllowances && <span style={{ color: '#b45309' }}> · এই কর্মীর রেকর্ডে আগে সংরক্ষিত ভাতার হার ব্যবহার হচ্ছে</span>}
+              </span>
+              {sumOk && <span style={{ fontSize: 12, fontWeight: 800, color: OK, background: '#f0fdf4', padding: '2px 10px', borderRadius: 6 }}>{money(gross)} ✓</span>}
             </div>
             {sub('ব্যাংক ও কর')}
             <div style={grid}>
