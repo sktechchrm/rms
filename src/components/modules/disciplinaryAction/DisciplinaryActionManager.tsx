@@ -1,5 +1,6 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// DisciplinaryActionManager.tsx — UPDATE: স্টেটমেন্ট added, same structure as the Left Worker Notice module (EmployeeNoticeView.tsx):
+// DisciplinaryActionManager.tsx — UPDATE: the six step forms now come from ONE file (DisciplinaryForms.tsx) built on FormPage.tsx;
+//   Excel export + import live in disciplinaryExcel.ts. (previous) স্টেটমেন্ট added, same structure as the Left Worker Notice module (EmployeeNoticeView.tsx):
 //   • ফলাফল list: "স্টেটমেন্ট (তালিকা)" and "প্রিন্ট প্রিভিউ — স্টেটমেন্ট" (see DisciplinaryStatement.tsx / DisciplinaryListPrintView.tsx).
 //   • Statement filters / sort are owned HERE; the same filtered rows feed the screen, Print Preview, Print, PDF and Excel.
 //   • Row actions: open the notice that matches the stage · edit · delete.
@@ -75,16 +76,14 @@ import { useDatabase } from '../../../hooks/useDatabase';
 import { DEFAULT_AUTHORIZATION } from '../../common/AuthorizationBlock';
 import type { AuthorizationState } from '../../common/AuthorizationBlock';
 import ModuleShell from '../../shell/ModuleShell';
-import ShowCauseForm from './ShowCauseForm';
-import ReplyStatusForm from './ReplyStatusForm';
-import RepresentativeNominationForm from './RepresentativeNominationForm';
-import InvestigationCommitteeForm from './InvestigationCommitteeForm';
-import EvaluationForm from './EvaluationForm';
-import FinalDecisionForm from './FinalDecisionForm';
+import {
+  ShowCauseForm, ReplyStatusForm, RepresentativeNominationForm, InvestigationCommitteeForm, EvaluationForm, FinalDecisionForm,
+} from './DisciplinaryForms';
 import { DisciplinaryNoticeLetter } from './DisciplinaryNoticeLetter';
 import { DisciplinaryProcessFlow } from './DisciplinaryProcessFlow';
 import DisciplinaryStatement from './DisciplinaryStatement';
 import DisciplinaryListPrintView from './DisciplinaryListPrintView';
+import DisciplinaryExcelImportModal from './DisciplinaryExcelImportModal';
 import { exportDisciplinaryList } from './disciplinaryExcel';
 import type { CaseFilters } from './disciplinaryStatementModel';
 import { buildCaseRows, filterRows, EMPTY_CASE_FILTERS, countActiveFilters, todayIso } from './disciplinaryStatementModel';
@@ -204,6 +203,8 @@ export default function DisciplinaryActionManager() {
   const [printingNotice, setPrintingNotice] = useState<1 | 2 | 3 | 4 | 'evaluation'>(1);
   // ফ্লোচার্ট — shown in the content area when picked from the ফলাফল sidebar (not a popup).
   const [showFlow, setShowFlow] = useState(false);
+  // "Upload data by Excel" dialog (opened from the Statement).
+  const [showImport, setShowImport] = useState(false);
 
   const festivalHolidays = useMemo(() => factory.festivalHolidays ?? [], [factory.festivalHolidays]);
 
@@ -349,6 +350,29 @@ export default function DisciplinaryActionManager() {
     preparedByDesignation:       authorization.preparedByDesignation,
   });
 
+  // ── Bulk import: each Excel row is saved like a form case. Cases already saved (same card no + show-cause date) are skipped.
+  const handleImportRows = async (rows: Record<string, string>[]) => {
+    let saved = 0, skipped = 0, failed = 0;
+    const seen = new Set(allRows.map(r => `${r.cardNo.trim()}|${r.showCause}`));
+    const year = String(new Date().getFullYear());
+    const existingThisYear = sheets.records.filter(r => String(r.date ?? '').startsWith(year.slice(0, 4))).length;
+    const code = factory.referenceCode || '';
+    for (const row of rows) {
+      const key = `${row.cardNo.trim()}|${row.showCauseDate}`;
+      if (seen.has(key)) { skipped += 1; continue; }
+      const ok = await sheets.save({
+        ...row,
+        referenceNo:           row.referenceNo || generateReferenceNo(code, existingThisYear + saved, toBanglaNumber(year)),
+        date:                  todayIso(),
+        preparedBy:            authorization.preparedBy,
+        preparedByDesignation: authorization.preparedByDesignation,
+      });
+      if (ok) { saved += 1; seen.add(key); } else failed += 1;
+    }
+    if (saved > 0) sheets.reload();
+    return { saved, skipped, failed };
+  };
+
   const handleGenerateNotice = (notice: 1 | 2 | 3 | 4 | 'evaluation') => {
     setPrintingNotice(notice);
     setListView('none');
@@ -489,7 +513,7 @@ export default function DisciplinaryActionManager() {
         lang="bn"
       >
         {formsVisible && activeStep === 'showCause' && (
-          <ShowCauseForm data={data} setData={setData} />
+          <ShowCauseForm data={data} setData={setData} festivalHolidays={festivalHolidays} />
         )}
 
         {formsVisible && activeStep === 'reply' && (
@@ -531,7 +555,8 @@ export default function DisciplinaryActionManager() {
 
         {listView === 'statement' && (
           <DisciplinaryStatement rows={allRows} filters={filters} onFiltersChange={setFilters}
-            onEdit={editById} onNotice={noticeById} onDelete={id => { void deleteCase(id); }} onAdd={() => handleReset()} />
+            onEdit={editById} onNotice={noticeById} onDelete={id => { void deleteCase(id); }} onAdd={() => handleReset()}
+            onImportExcel={() => setShowImport(true)} />
         )}
 
         {/* Hidden print copy so the header Print / PDF buttons work from the Statement. */}
@@ -549,6 +574,8 @@ export default function DisciplinaryActionManager() {
           </div>
         )}
       </ModuleShell>
+
+      <DisciplinaryExcelImportModal open={showImport} onClose={() => setShowImport(false)} onImport={handleImportRows} />
 
     </>
   );
