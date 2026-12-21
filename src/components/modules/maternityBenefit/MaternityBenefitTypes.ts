@@ -12,6 +12,7 @@
 
 import type React from 'react';
 import { FACTORY_ADDRESS_EN, FACTORY_ADDRESS_BN, COMPANY_OPTIONS } from '../../../factories/FactoryRegistry';
+import { WORKING_DAYS_PER_MONTH, CALENDAR_MONTH_DAYS, BENGALI_MONTHS, getYearRange } from '../../../utils/sharedFormulas';
 
 export interface MaternityFormData {
   formDate:                    string;
@@ -123,9 +124,9 @@ export interface InstallmentPatch {
 export const MATERNITY_CONSTANTS = {
   MATERNITY_LEAVE_DAYS:        120,   // law: 120 days total (ধারা ৪৭(৩))
   MATERNITY_LEAVE_DAYS_OFFSET: 119,   // date arithmetic offset: start + 119 = 120 days inclusive
-  MONTHLY_WORKING_DAYS:        26,
+  MONTHLY_WORKING_DAYS:        WORKING_DAYS_PER_MONTH,   // 26 — defined once in utils/sharedFormulas.ts
   PRE_DELIVERY_DAYS:           60,
-  TOTAL_MONTHLY_DAYS:          30,
+  TOTAL_MONTHLY_DAYS:          CALENDAR_MONTH_DAYS,      // 30 — defined once in utils/sharedFormulas.ts
   ELIGIBILITY_MONTHS:          6,
   ELIGIBILITY_ALIVE_CHILDREN:  1,
 };
@@ -200,12 +201,9 @@ export const INITIAL_FORM_STATE: MaternityFormData = {
 export const STATIC_DATA = {
   companyOptions: COMPANY_OPTIONS.filter(c => c.active).map(c => c.label),
   addressOptions: [FACTORY_ADDRESS_EN, FACTORY_ADDRESS_BN],
-  bengaliMonths: [
-    'জানুয়ারি','ফেব্রুয়ারি','মার্চ','এপ্রিল','মে','জুন',
-    'জুলাই','আগস্ট','সেপ্টেম্বর','অক্টোবর','নভেম্বর','ডিসেম্বর',
-  ],
-  // Dynamic: 2019 … next year (never a fixed last year).
-  en_years: Array.from({ length: Math.max(2, new Date().getFullYear() - 2019 + 2) }, (_, i) => String(2019 + i)),
+  bengaliMonths: BENGALI_MONTHS,
+  // Dynamic: 2019 … next year (never a fixed last year) — the common list every module uses.
+  en_years: getYearRange().map(String),
   benefitInstallments: [
     // Blank placeholder (empty value) — shown only while nothing is chosen. Once the employee is eligible the
     // form selects the next installment to pay automatically (resolveDefaultInstallment).

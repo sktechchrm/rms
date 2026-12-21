@@ -19,7 +19,20 @@ import { toDateInput } from '../../../utils/dateUtils';
 // ─── Rules ───────────────────────────────────────────────────────────────────
 
 export const CASE_RULES = { replyWorkdays: 7, enquiryWorkdays: 50 };
-export const SOON_DAYS = 3;                       // "N দিন বাকি" is highlighted when this close
+export const SOON_DAYS = 3;
+
+/** শাস্তি / দণ্ড choices — used by the final-decision form and the Excel import. */
+export const PUNISHMENT_OPTIONS = [
+  'বরখাস্ত',
+  'বরখাস্ত [ধারা ২৩-এর ৪(খ/ছ)]',
+  'অপসারণ',
+  'নিচের পদে, গ্রেডে বা বেতন স্কেলে অনধিক এক বৎসর পর্যন্ত আনয়ন',
+  'অনধিক এক বৎসরের জন্য পদোন্নতি বন্ধ',
+  'অনধিক এক বৎসরের জন্য মজুরী বৃদ্ধি বন্ধ',
+  'জরিমানা',
+  'অনধিক সাত দিন পর্যন্ত বিনা মজুরীতে বা বিনা খোরাকীতে সাময়িক বরখাস্ত',
+  'ভর্ৎসনা ও সতর্কীকরণ',
+];                       // "N দিন বাকি" is highlighted when this close
 
 // ─── Date / text helpers ─────────────────────────────────────────────────────
 

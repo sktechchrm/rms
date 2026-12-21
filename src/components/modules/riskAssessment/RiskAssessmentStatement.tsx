@@ -17,7 +17,6 @@ import {
   type RiskFilters, type RiskSortField, type RiskLevelName,
 } from './types';
 import { DateFieldDMY } from '../correctiveAction/CorrectiveActionForm';
-import { ExcelIcon } from './RiskAssessmentForm';
 
 const font = "'Noto Sans Bengali', Arial, sans-serif";
 const CONTROL_H = 34;
@@ -171,7 +170,7 @@ interface Col { key: string; label: string; w: number; field?: string; sort?: Ri
 // widths sum to 100
 const COLS: Col[] = [
   { key: 'sl',       label: 'ক্রমঃ', w: 3 },
-  { key: 'section',  label: 'সেকশন / বিভাগ / অবস্থান', w: 8, field: 'section', sort: 'section' },
+  { key: 'section',  label: 'বিভাগ / ক্ষেত্র', w: 8, field: 'section', sort: 'section' },
   { key: 'source',   label: 'ঝুঁকির উৎস / কার্যক্রম', w: 9, field: 'source' },
   { key: 'hazard',   label: 'চিহ্নিত বিপদ / ঝুঁকি', w: 11 },
   { key: 'impact',   label: 'সম্ভাব্য প্রভাব / পরিণতি', w: 10 },
@@ -194,13 +193,10 @@ interface Props {
   onFiltersChange?: (filters: RiskFilters) => void;
   onEdit: (rec: DbRecord) => void;
   onDelete: (id: string) => void;
-  onExportExcel?: () => void;
-  /** Opens the "Upload data by Excel" dialog. */
-  onImportExcel?: () => void;
 }
 
 export default function RiskAssessmentStatement({
-  records, filters = EMPTY_RISK_FILTERS, onFiltersChange = () => {}, onEdit, onDelete, onExportExcel, onImportExcel,
+  records, filters = EMPTY_RISK_FILTERS, onFiltersChange = () => {}, onEdit, onDelete,
 }: Props) {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [toolbarH, setToolbarH] = useState(0);
@@ -313,7 +309,7 @@ export default function RiskAssessmentStatement({
       >
         <div style={{ padding: '12px 16px 8px', display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <div style={{ flex: 1, minWidth: 220 }}>
-            <label htmlFor="ras-search" style={filterLabel}>Search (সেকশন / উৎস / ঝুঁকি / ব্যক্তি)</label>
+            <label htmlFor="ras-search" style={filterLabel}>Search (বিভাগ / ক্ষেত্র / উৎস / ঝুঁকি / ব্যক্তি)</label>
             <div style={{ position: 'relative' }}>
               <span aria-hidden="true" style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', pointerEvents: 'none', display: 'inline-flex' }}><SearchIcon /></span>
               <input
@@ -397,24 +393,6 @@ export default function RiskAssessmentStatement({
             );
           })}
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 12 }}>
-            {onImportExcel && (
-              <button
-                type="button" className="ras-ctl" onClick={onImportExcel} title="Upload data by Excel"
-                style={{
-                  height: 28, padding: '0 12px', display: 'inline-flex', alignItems: 'center', gap: 6, background: '#fff', color: '#166534',
-                  border: '1px solid #166534', borderRadius: 7, fontSize: 12, fontFamily: font, fontWeight: 600, cursor: 'pointer',
-                }}
-              ><ExcelIcon size={14} /> Upload Excel</button>
-            )}
-            {onExportExcel && (
-              <button
-                type="button" className="ras-ctl" onClick={onExportExcel} disabled={filtered.length === 0} title="Download the filtered list as Excel"
-                style={{
-                  height: 28, padding: '0 12px', background: '#166534', color: '#fff', border: 'none', borderRadius: 7, fontSize: 12,
-                  fontFamily: font, fontWeight: 600, cursor: filtered.length ? 'pointer' : 'not-allowed', opacity: filtered.length ? 1 : 0.5,
-                }}
-              >⬇ Excel</button>
-            )}
             <span style={{ fontSize: 12, color: '#64748b', fontFamily: font }}>{filtered.length} of {records.length} entries</span>
           </div>
         </div>
@@ -444,7 +422,8 @@ export default function RiskAssessmentStatement({
             {filtered.map((e, index) => {
               const r = e.rec;
               const id = String(r.id ?? '');
-              const text = (v: unknown) => String(v ?? '') || '—';
+              const text = (v: unknown) => String(v ?? '').trim();
+              const person = (n: unknown, d: unknown) => [n, d].map(x => String(x ?? '').trim()).filter(Boolean).join(', ');
               const actionDate = formatDMY(String(r.correctiveActionDate ?? '').slice(0, 10));
               return (
                 <tr key={id}>
@@ -457,7 +436,7 @@ export default function RiskAssessmentStatement({
                   <td style={tdS}>
                     {e.level
                       ? <span style={pill(e.level)}>{assessmentText(e.likelihood, e.severity, e.level)}</span>
-                      : '—'}
+                      : ''}
                   </td>
                   <td style={{ ...tdS, ...textCell }}>{text(r.causeInvestigation)}</td>
                   <td style={tdS}>
@@ -465,7 +444,7 @@ export default function RiskAssessmentStatement({
                     {actionDate && <div style={{ marginTop: 3, fontSize: 10.5, fontWeight: 600, color: '#475569' }}>{actionDate}</div>}
                   </td>
                   <td style={{ ...tdS, ...textCell }}>
-                    {text(r.responsiblePersonName)}{r.responsiblePersonDesignation ? `, ${r.responsiblePersonDesignation}` : ''}
+                    {person(r.responsiblePersonName, r.responsiblePersonDesignation)}
                   </td>
                   <td style={tdActions}>
                     {confirmDeleteId === id ? (

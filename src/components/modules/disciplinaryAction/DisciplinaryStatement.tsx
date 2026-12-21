@@ -4,18 +4,200 @@
 // column headers: one ▾ per column (sort A→Z / Z→A and Select all inside it) · deadline cells with "N দিন বাকি / আজ / N দিন অতিক্রান্ত" ·
 // row actions (open the matching notice · edit · delete with inline confirm).
 // Filters are owned by the Manager so Print, PDF and Excel follow what you see.
+// Also contains the small ShareRing (KPI percentage ring) and the column-header filter — merged from
+// DisciplinaryStagePie.tsx and DisciplinaryHeaderFilter.tsx, which are no longer needed.
 // Path: src/components/modules/disciplinaryAction/DisciplinaryStatement.tsx
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { useMemo, useRef, useState, useLayoutEffect } from 'react';
+import { useMemo, useRef, useState, useEffect, useLayoutEffect } from 'react';
+import { createPortal } from 'react-dom';
 import type { CaseRow, CaseFilters, CaseSortField, DueStep, Stage } from './disciplinaryStatementModel';
 import {
   EMPTY_CASE_FILTERS, STAGE_ORDER, STAGE_STYLE, SOON_DAYS, CASE_RULES, filterRows, summarize, columnValue, countActiveFilters, formatDMY,
 } from './disciplinaryStatementModel';
 import { DateFieldDMY } from '../correctiveAction/CorrectiveActionForm';
-import DisciplinaryHeaderFilter from './DisciplinaryHeaderFilter';
-import { ShareRing } from './DisciplinaryStagePie';
 import { font, CONTROL_H, inputStyle, th, td } from '../livingWage/ui';
+
+// ─── Share ring (a KPI tile's percentage of all cases) — merged from DisciplinaryStagePie.tsx ───
+
+const RING_SIZE = 46;
+const RING_STROKE = 6;
+const RING_R = (RING_SIZE - RING_STROKE) / 2;
+const RING_CIRC = 2 * Math.PI * RING_R;
+
+function ShareRing({ pct, color }: { pct: number; color: string }) {
+  const clamped = Math.max(0, Math.min(100, pct));
+  const label = clamped === 0 ? '0%' : clamped < 1 ? '<1%' : `${Math.round(clamped)}%`;
+  return (
+    <svg width={RING_SIZE} height={RING_SIZE} viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`} role="img" aria-label={`${label} of all cases`} style={{ flex: 'none' }}>
+      <circle cx={RING_SIZE / 2} cy={RING_SIZE / 2} r={RING_R} fill="#fff" stroke="#e2e8f0" strokeWidth={RING_STROKE} />
+      <circle cx={RING_SIZE / 2} cy={RING_SIZE / 2} r={RING_R} fill="none" stroke={color} strokeWidth={RING_STROKE}
+        strokeDasharray={`${(clamped / 100) * RING_CIRC} ${RING_CIRC}`} strokeLinecap="butt"
+        transform={`rotate(-90 ${RING_SIZE / 2} ${RING_SIZE / 2})`} />
+      <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" fontSize="10" fontWeight="700"
+        fill="#0f172a" fontFamily={font} style={{ fontVariantNumeric: 'tabular-nums' }}>{label}</text>
+    </svg>
+  );
+}
+
+// ─── Column-header ▾ control (sort + select-all + searchable list) — merged from DisciplinaryHeaderFilter.tsx ───
+
+const POP_W = 240;
+/** Stored in the selection when nothing is ticked: matches no value, so no row shows. */
+const NONE_MARK = '__none__';
+
+interface DisciplinaryHeaderFilterProps {
+  label: string;
+  selected: string[];
+  getOptions: () => string[];
+  onChange: (selected: string[]) => void;
+  /** Only for sortable columns: current direction (null = off) and how to change it. */
+  sort?: { active: 'asc' | 'desc' | null; onSort: (dir: 'asc' | 'desc' | null) => void };
+}
+
+function DisciplinaryHeaderFilter({ label, selected, getOptions, onChange, sort }: DisciplinaryHeaderFilterProps) {
+  const [open, setOpen]   = useState(false);
+  const [query, setQuery] = useState('');
+  const [pos, setPos]     = useState({ top: 0, left: 0 });
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (popRef.current?.contains(t) || btnRef.current?.contains(t)) return;
+      close();
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { close(); btnRef.current?.focus(); } };
+    const onScroll = (e: Event) => { if (!popRef.current?.contains(e.target as Node)) close(); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', close);
+    window.addEventListener('scroll', onScroll, true);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('scroll', onScroll, true);
+    };
+  }, [open]);
+
+  const active  = selected.length > 0;
+  const lit     = active || Boolean(sort?.active);
+  const options = open ? getOptions() : [];
+  const shown   = options.filter(o => o.toLowerCase().includes(query.trim().toLowerCase()));
+  const picked  = selected.filter(x => x !== NONE_MARK);
+  const effective = active ? picked : options;        // nothing selected = everything ticked
+
+  const toggle = (v: string) => {
+    const next = effective.includes(v) ? effective.filter(x => x !== v) : [...effective, v];
+    if (next.length === 0) onChange([NONE_MARK]);                           // all unticked → show nothing
+    else onChange(next.length === options.length ? [] : next);             // all ticked → no filter
+  };
+
+  const checkedAll  = options.length > 0 && options.every(o => effective.includes(o));
+  const someChecked = options.some(o => effective.includes(o));
+  const toggleAll   = () => onChange(checkedAll ? [NONE_MARK] : []);
+
+  const openPopover = () => {
+    const r = btnRef.current?.getBoundingClientRect();
+    if (r) setPos({ top: r.bottom + 6, left: Math.max(8, Math.min(r.left, window.innerWidth - POP_W - 8)) });
+    setQuery('');
+    setOpen(true);
+  };
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        onClick={e => { e.stopPropagation(); if (open) setOpen(false); else openPopover(); }}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={`Filter ${label}`}
+        title={active ? `Filtered (${picked.length})` : `Filter ${label}`}
+        style={{
+          flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 2, padding: '2px 4px', cursor: 'pointer',
+          borderRadius: 5, border: `1px solid ${lit ? '#93c5fd' : 'transparent'}`,
+          background: lit ? '#dbeafe' : 'transparent', color: lit ? '#1d4ed8' : '#64748b',
+        }}
+      >
+        <span aria-hidden="true" style={{ fontSize: 11, lineHeight: 1, transform: open ? 'rotate(180deg)' : 'none', transition: '.15s' }}>▾</span>
+        {active && <span style={{ fontSize: 9, fontWeight: 700 }}>{picked.length}</span>}
+      </button>
+
+      {open && createPortal(
+        <div
+          ref={popRef}
+          role="dialog"
+          aria-label={`Filter ${label}`}
+          style={{
+            position: 'fixed', top: pos.top, left: pos.left, width: POP_W, zIndex: 1000, textTransform: 'none',
+            background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: 10, fontFamily: font,
+            boxShadow: '0 10px 30px -8px rgba(15,23,42,0.28)',
+          }}
+        >
+          {sort && (
+            <div style={{ display: 'flex', gap: 4, marginBottom: 8 }}>
+              {([['asc', 'A → Z'], ['desc', 'Z → A'], [null, 'Off']] as const).map(([dir, text]) => {
+                const on = sort.active === dir;
+                return (
+                  <button
+                    key={text}
+                    type="button"
+                    onClick={() => sort.onSort(dir)}
+                    aria-pressed={on}
+                    style={{
+                      flex: 1, padding: '4px 0', fontSize: 12, fontWeight: 600, fontFamily: font, borderRadius: 6, cursor: 'pointer',
+                      border: `1px solid ${on ? '#93c5fd' : '#e2e8f0'}`, background: on ? '#dbeafe' : '#fff', color: on ? '#1d4ed8' : '#475569',
+                    }}
+                  >{text}</button>
+                );
+              })}
+            </div>
+          )}
+          <input
+            autoFocus
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+            placeholder={`Search ${label}`}
+            style={{ ...inputStyle, width: '100%', boxSizing: 'border-box', marginBottom: 8, fontWeight: 400 }}
+          />
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 6px', fontSize: 12.5, fontWeight: 600, color: '#1e3a5f', cursor: 'pointer', borderBottom: '1px solid #e2e8f0', marginBottom: 4 }}>
+            <input
+              type="checkbox"
+              checked={checkedAll}
+              ref={el => { if (el) el.indeterminate = someChecked && !checkedAll; }}
+              onChange={toggleAll}
+              aria-label={`Select all ${label}`}
+            />
+            Select all
+          </label>
+          <div style={{ maxHeight: 220, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 2 }}>
+            {shown.length === 0 && <div style={{ fontSize: 12, color: '#94a3b8', padding: 6, fontWeight: 400 }}>No values</div>}
+            {shown.map(o => (
+              <label key={o} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 6px', fontSize: 12.5, fontWeight: 400, color: '#1e293b', cursor: 'pointer', borderRadius: 5 }}>
+                <input type="checkbox" checked={effective.includes(o)} onChange={() => toggle(o)} />
+                <span style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}>{o}</span>
+              </label>
+            ))}
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8, paddingTop: 8, borderTop: '1px solid #e2e8f0' }}>
+            <button type="button" onClick={() => setOpen(false)}
+              style={{ background: '#1e3a5f', color: '#fff', border: 'none', borderRadius: 6, padding: '4px 12px', fontSize: 12, fontWeight: 600, fontFamily: font, cursor: 'pointer' }}>
+              Done
+            </button>
+          </div>
+        </div>,
+        document.body,
+      )}
+    </>
+  );
+}
+
+// ─── Statement ───────────────────────────────────────────────────────────────
 
 interface Col { key: string; label: string; sub?: string; w: number; sort?: CaseSortField; field?: string }
 const COLS: Col[] = [
@@ -31,6 +213,13 @@ const COLS: Col[] = [
   { key: 'actions',  label: '', w: 8 },
 ];
 const NARROW_PX = 1100;
+
+/** Sheet with an up-arrow — "upload Excel". */
+const UploadSheetIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M12 17v-5M9.5 14l2.5-2.5 2.5 2.5" />
+  </svg>
+);
 const wrap: React.CSSProperties = { wordBreak: 'break-word', overflowWrap: 'anywhere' };
 const subStyle: React.CSSProperties = { fontSize: 10.5, color: '#64748b', fontWeight: 400, lineHeight: 1.3 };
 
@@ -43,6 +232,8 @@ interface Props {
   onNotice: (id: string) => void;
   onDelete: (id: string) => void;
   onAdd: () => void;
+  /** Opens the "Upload data by Excel" dialog. */
+  onImportExcel?: () => void;
 }
 
 /** One deadline date with how far away it is. `final` = turn past dates red (a missed legal limit). */
@@ -61,7 +252,7 @@ function DueCell({ s, final }: { s: DueStep; final?: boolean }) {
   );
 }
 
-export default function DisciplinaryStatement({ rows, filters, onFiltersChange, onEdit, onNotice, onDelete, onAdd }: Props) {
+export default function DisciplinaryStatement({ rows, filters, onFiltersChange, onEdit, onNotice, onDelete, onAdd, onImportExcel }: Props) {
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [toolbarH, setToolbarH]   = useState(0);
   const [narrow, setNarrow]       = useState(false);
@@ -194,6 +385,12 @@ export default function DisciplinaryStatement({ rows, filters, onFiltersChange, 
             </div>
           ))}
           {active > 0 && <button type="button" onClick={() => onFiltersChange(EMPTY_CASE_FILTERS)} style={{ height: CONTROL_H, padding: '0 12px', background: '#f1f5f9', border: '1px solid #e2e8f0', borderRadius: 7, fontSize: 12, fontFamily: font, cursor: 'pointer', fontWeight: 600, color: '#475569' }}>Clear filters ({active})</button>}
+          {onImportExcel && (
+            <button type="button" onClick={onImportExcel} title="Upload data by Excel" aria-label="Upload data by Excel"
+              style={{ width: CONTROL_H, height: CONTROL_H, borderRadius: '50%', padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: '1.5px solid #4ade80', background: '#f0fdf4', color: '#16a34a', cursor: 'pointer' }}>
+              <UploadSheetIcon />
+            </button>
+          )}
           <button type="button" onClick={onAdd} style={{ height: CONTROL_H, padding: '0 14px', background: '#1e3a5f', color: '#fff', border: 'none', borderRadius: 7, fontSize: 12.5, fontFamily: font, cursor: 'pointer', fontWeight: 700 }}>+ New case</button>
         </div>
         {conflict && <div role="alert" style={{ padding: '0 14px 4px', fontSize: 12, color: '#dc2626', fontWeight: 600, fontFamily: font }}>“From” is after “to” — nothing can match.</div>}

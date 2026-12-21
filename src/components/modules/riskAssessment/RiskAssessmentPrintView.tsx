@@ -31,7 +31,8 @@ const wrap: React.CSSProperties = { wordBreak: 'break-word', overflowWrap: 'anyw
 
 // widths sum to 100: ক্রমিক + the 9 columns
 const WIDTHS = [4, 8, 10, 12, 10, 11, 11, 10, 14, 10];
-const dash = (v: unknown) => String(v ?? '') || '—';
+const dash = (v: unknown) => String(v ?? '').trim();
+const person = (n: unknown, d: unknown) => [n, d].map(x => String(x ?? '').trim()).filter(Boolean).join(', ');
 
 /** Section list limited to exactly two lines; any overflow becomes "+N আরও". */
 function TwoLineSections({ sections }: { sections: string[] }) {
@@ -151,7 +152,7 @@ export default function RiskAssessmentPrintView({ records, factoryName, factoryA
                       {actionDate && <div className="font-semibold" style={{ fontSize: RA_FONT - 1 }}>{actionDate}</div>}
                     </td>
                     <td className={TD} style={wrap}>
-                      {dash(r.responsiblePersonName)}{r.responsiblePersonDesignation ? `, ${r.responsiblePersonDesignation}` : ''}
+                      {person(r.responsiblePersonName, r.responsiblePersonDesignation)}
                     </td>
                   </tr>
                 );

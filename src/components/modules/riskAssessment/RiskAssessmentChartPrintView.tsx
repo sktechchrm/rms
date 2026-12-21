@@ -59,7 +59,7 @@ export default function RiskAssessmentChartPrintView({
   // ── Aggregate per section ──────────────────────────────────────────────────
   const map = new Map<string, SectionRow>();
   for (const e of entries) {
-    const name = String(e.rec.section ?? '').trim() || 'সেকশন উল্লেখ নেই';
+    const name = String(e.rec.section ?? '').trim() || 'বিভাগ / ক্ষেত্র উল্লেখ নেই';
     let row = map.get(name);
     if (!row) {
       row = { name, total: 0, unrated: 0, maxScore: 0, counts: { 'নিম্ন': 0, 'মাঝারি': 0, 'উচ্চ': 0, 'অত্যন্ত উচ্চ': 0 } };
@@ -95,7 +95,7 @@ export default function RiskAssessmentChartPrintView({
             <p className="text-xs text-black company-address">{factoryAddress || 'Factory Address'}</p>
           </div>
           <div className="text-center mt-3 mb-2">
-            <h2 className="text-lg font-bold underline decoration-2 underline-offset-2">বিভাগ/ক্ষেত্র অনুযায়ী ঝুঁকির চিত্র (Section-wise Risk Chart)</h2>
+            <h2 className="text-lg font-bold underline decoration-2 underline-offset-2">বিভাগ/ক্ষেত্র অনুযায়ী ঝুঁকির চিত্র (Department / Area-wise Risk Chart)</h2>
             <div
               className="text-xs text-gray-700 mt-2"
               style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 24, textAlign: 'left', lineHeight: 1.6 }}
@@ -191,7 +191,7 @@ export default function RiskAssessmentChartPrintView({
                     </td>
                     <td className={`${TD} text-center font-semibold`}>{toBn(row.total)}</td>
                     <td className={`${TD} text-center font-semibold`}>{toBn(high)}</td>
-                    <td className={`${TD} text-center`}>{row.maxScore ? toBn(row.maxScore) : '—'}</td>
+                    <td className={`${TD} text-center`}>{row.maxScore ? toBn(row.maxScore) : ''}</td>
                   </tr>
                 );
               })}

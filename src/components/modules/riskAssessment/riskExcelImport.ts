@@ -26,7 +26,7 @@ interface FieldDef {
 }
 
 const FIELDS: FieldDef[] = [
-  { key: 'section',                      header: 'Section *',                  tokens: ['section', 'সেকশন'],            required: true, width: 16, example: ['সেলাই', ''] },
+  { key: 'section',                      header: 'বিভাগ / ক্ষেত্র *',           tokens: ['বিভাগ', 'section', 'সেকশন'],            required: true, width: 16, example: ['সেলাই', ''] },
   { key: 'source',                       header: 'Risk Source / Activity',     tokens: ['source', 'activity', 'উৎস'],                    width: 24, example: ['সেলাই মেশিন পরিচালনা', 'কাপড় কাটার মেশিন পরিচালনা'] },
   { key: 'riskIdentification',           header: 'Identified Hazard *',        tokens: ['hazard', 'বিপদ'],             required: true, width: 28, example: ['সুঁই ফুটে আঙুল আহত হওয়া', 'ব্লেডে হাত কাটা'] },
   { key: 'impact',                       header: 'Possible Impact',            tokens: ['impact', 'প্রভাব'],                              width: 24, example: ['ছোটখাটো আঘাত', 'গুরুতর আঘাত'] },
@@ -139,10 +139,10 @@ export async function downloadRiskTemplate(): Promise<void> {
     b.alignment = { vertical: 'middle', wrapText: true };
     a.border = box; b.border = box;
   };
-  put(4,  'Header *',      'Columns marked with * are required — Section, Identified Hazard, Likelihood, Severity.', { bg: NAVY, fg: 'FFFFFFFF' });
+  put(4,  'Header *',      'Columns marked with * are required — বিভাগ / ক্ষেত্র, Identified Hazard, Likelihood, Severity.', { bg: NAVY, fg: 'FFFFFFFF' });
   put(5,  'Header',        'Columns without * are optional.', { bg: NAVY, fg: 'FFFFFFFF' });
   put(6,  'How to fill',   'One row = one risk entry. Delete the two grey example rows first.');
-  put(7,  'Section',       'May be left blank — it then repeats the Section of the row above.');
+  put(7,  'বিভাগ / ক্ষেত্র', 'May be left blank — it then repeats the বিভাগ / ক্ষেত্র of the row above.');
   put(8,  'Likelihood',    'Pick 1–5: 1 অত্যন্ত কম · 2 কম · 3 মাঝারি · 4 বেশি · 5 অত্যন্ত বেশি');
   put(9,  'Severity',      'Pick 1–5: 1 সামান্য · 2 ছোটখাটো আঘাত · 3 চিকিৎসার প্রয়োজন · 4 গুরুতর আঘাত · 5 মৃত্যু/প্রাণহানি');
   put(10, 'Action Date',   'dd-mm-yyyy (or a normal Excel date).');
@@ -174,7 +174,7 @@ export interface ParsedRiskImport {
   totalRows: number;
 }
 
-const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/[\s*()\/_\-.:×=,]/g, '');
+const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/[\s*()/_.:×=,-]/g, '');
 const toEn = (s: string) => s.replace(/[০-৯]/g, d => String('০১২৩৪৫৬৭৮৯'.indexOf(d)));
 const text = (v: unknown) => String(v ?? '').trim();
 
@@ -250,7 +250,7 @@ export async function parseRiskWorkbook(file: File): Promise<ParsedRiskImport> {
     const date = dateFromCell(cell(r, 'correctiveActionDate'));
 
     const problems: string[] = [];
-    if (!section) problems.push('Section is missing');
+    if (!section) problems.push('বিভাগ / ক্ষেত্র is missing');
     if (!hazard) problems.push('Identified Hazard is missing');
     if (!l) problems.push('Likelihood must be 1–5');
     if (!s) problems.push('Severity must be 1–5');

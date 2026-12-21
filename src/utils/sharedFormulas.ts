@@ -1,5 +1,20 @@
-// SHARED FORMULA UTILITIES
-// Single source of truth — replaces duplicates in FinalSettlementFormula.ts and MaternityFormula.ts
+// SHARED FORMULA UTILITIES  (src/utils/sharedFormulas.ts)
+// Single source of truth for every number and small calculation that two or more of the modules
+// Employee Personal File · Final Settlement · Maternity Benefit have in common.
+//
+// WHAT LIVES HERE
+//   · divisors:        CALENDAR_MONTH_DAYS (30) · WORKING_DAYS_PER_MONTH (26) · SERVICE_DAYS_PER_MONTH (30)
+//   · wage structure:  DEFAULT_* allowances (food / medical / transport) · basic divisor (1.5) · house-rent % ·
+//                      calculateBasicFromGross · calculateWageBreakdown · resolveAllowances
+//   · overtime:        208 hours · 2x · calculateHourlyOvertimeRate
+//   · daily rates:     calendarDailyRate (÷30) · workingDailyRate (÷26) · incompleteYearDays
+//   · time:            SALARY_MONTHLY_DAYS · calculateServiceDuration · BENGALI_MONTHS · getYearRange
+//   · earned leave:    calculateEarnedLeaveAmount
+// The module files (FinalSettlementFormula.ts, MaternityFormula.ts, employee.types.ts …) keep only what is THEIR OWN legal
+// rule (termination compensation, maternity days, the form's fields) and call the functions below for the rest — so a number
+// is changed here, once, and every module follows.
+//
+// Replaces duplicates in FinalSettlementFormula.ts and MaternityFormula.ts
 //
 // INTENTIONAL DIVISOR DIFFERENCE (not a bug):
 //   CALENDAR_MONTH_DAYS = 30  — Final Settlement (calendar days, BLA termination provisions)
@@ -92,6 +107,66 @@ export function calculateEarnedLeaveAmount(days: number, dailyGross: number): nu
   return days * dailyGross;
 }
 
+// ── Daily rates & the service-day convention ─────────────────────────────────
+// ADDED (common-file consolidation): these used to be written as a bare "/ 30", "/ 26" or "* 30" inside each module's own
+// formula file. Same numbers, same results — now named and defined once (see CALENDAR_MONTH_DAYS / WORKING_DAYS_PER_MONTH above).
+
+/** A flat divisor rate: amount ÷ divisor (0 when the divisor is not positive). */
+export function dailyRate(amount: number, divisor: number): number {
+  return divisor > 0 ? amount / divisor : 0;
+}
+/** ÷ 30 — calendar-day basis (Final Settlement: daily basic / daily gross / lay-off house rent; Maternity: "others" given in days). */
+export const calendarDailyRate = (monthly: number): number => dailyRate(monthly, CALENDAR_MONTH_DAYS);
+/** ÷ 26 — working-day basis (Maternity Benefit daily wage). */
+export const workingDailyRate = (monthly: number): number => dailyRate(monthly, WORKING_DAYS_PER_MONTH);
+
+/** A month counts as 30 days when the months of an incomplete year are turned into days (section 14 credit, absent days). */
+export const SERVICE_DAYS_PER_MONTH = CALENDAR_MONTH_DAYS;
+/** Days of the incomplete (last) year of service: months × 30 + days. */
+export const incompleteYearDays = (months: number, days: number): number => months * SERVICE_DAYS_PER_MONTH + days;
+
+// ── Allowances & the wage structure ──────────────────────────────────────────
+
+/**
+ * The three allowances as numbers. A record that STORES any allowance keeps its own figures; every other record uses the
+ * company standard (DEFAULT_*_ALLOWANCE above). Used by the personal file and the appointment letter.
+ */
+export function resolveAllowances(food: number, medical: number, transport: number) {
+  const stored = food > 0 || medical > 0 || transport > 0;
+  const r = {
+    food:      stored ? food      : DEFAULT_FOOD_ALLOWANCE,
+    medical:   stored ? medical   : DEFAULT_MEDICAL_ALLOWANCE,
+    transport: stored ? transport : DEFAULT_TRANSPORT_ALLOWANCE,
+  };
+  return { ...r, total: r.food + r.medical + r.transport, standard: !stored };
+}
+
+/** Basic wage and house rent from the gross: basic = (gross − allowances) ÷ 1.5, house rent = 50% of basic. */
+export function calculateWageBreakdown(gross: number, allowances: number): { basic: number; houseRent: number } {
+  const basic = calculateBasicFromGross(gross, allowances);
+  return { basic, houseRent: basic * DEFAULT_HOUSE_RENT_PERCENTAGE };
+}
+
+// ── Months & years (every module's dropdowns) ────────────────────────────────
+
+export const BENGALI_MONTHS: string[] = [
+  'জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন',
+  'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর',
+];
+export const FIRST_YEAR = 2019;
+
+/**
+ * Years for a dropdown, ascending: 2019 … next year — grows by itself every January, never a fixed last year.
+ * A saved year outside the range (`selected`) is always kept so an old record still shows its own year.
+ */
+export function getYearRange(selected: string | number = ''): number[] {
+  const last = new Date().getFullYear() + 1;
+  const list = Array.from({ length: last - FIRST_YEAR + 1 }, (_, i) => FIRST_YEAR + i);
+  const extra = parseInt(String(selected), 10);
+  if (Number.isFinite(extra) && extra > 0 && !list.includes(extra)) list.push(extra);
+  return list.sort((a, b) => a - b);
+}
+
 export const SALARY_MONTH_DAYS: Record<string, number | ((year: number) => number)> = {
   "জানুয়ারি":  31,
   "ফেব্রুয়ারি": (year: number) =>
@@ -150,14 +225,9 @@ export function calculateServiceDuration(
 
 export const STATIC_DATAA = {
 
-  bengaliMonths: [
-    'জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন',
-    'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'
-  ],
-  en_years: Array.from(
-    { length: 2026 - 2019 + 1 },
-    (_, i) => String(2019+ i)
-  ),
+  bengaliMonths: BENGALI_MONTHS,
+  // was a fixed 2019…2026; now follows getYearRange() like every other module (next year is always offered)
+  en_years: getYearRange().map(String),
   // benefitInstallments: [
   //   { value: 'প্রথম কিস্তি', label: 'প্রথম কিস্তি' },
   //   { value: 'দ্বিতীয় কিস্তি', label: 'দ্বিতীয় কিস্তি' },
