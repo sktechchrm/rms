@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components */
 // ─────────────────────────────────────────────────────────────────────────────
 // PolicyHeader.tsx — what every printed policy document shares: the boxed top block (logo · company · prepared / approved ·
 // address · policy no / revision / pages · title · effective date · distribution · next review), the {token} resolver,

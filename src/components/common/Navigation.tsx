@@ -19,18 +19,21 @@ import SupportPanel from "./SupportPanel";
 
 const skTechLogo = '/rms/logo.png';
 
-interface Props {
-  currentPage: string;
-  setCurrentPage: (page: string) => void;
-}
-
 export type ModuleCategory = 'core' | 'lifecycle' | 'compliance';
 
+// Kept exported so existing imports keep working; the rule only guards Fast Refresh for this constant.
+// eslint-disable-next-line react-refresh/only-export-components
 export const CATEGORY_LABELS: Record<ModuleCategory, string> = {
   core:       'Core HR & Payroll',
   lifecycle:  'Employee Lifecycle & Relations',
   compliance: 'Compliance & Governance',
 };
+
+interface Props {
+  currentPage: string;
+  setCurrentPage: (page: string) => void;
+}
+
 
 const ALL_HR_MODULES: { id: string; label: string; icon: IconType; category?: ModuleCategory }[] = [
   { id: "personalfile",        label: "Personal File",            icon: FaUser,                category: 'core' },
@@ -40,6 +43,7 @@ const ALL_HR_MODULES: { id: string; label: string; icon: IconType; category?: Mo
   { id: "miscbill",            label: "Miscellaneous Bill",       icon: FaFileInvoice,         category: 'core' },
   { id: "leftnotice",          label: "Left Worker Notice",       icon: FaGofore,              category: 'core' },
   { id: "wagesgrid",           label: "Wages Grid",               icon: FaSitemap,             category: 'core' },
+  { id: "policy",              label: "Policy Management",        icon: FaBookOpen,            category: 'core' },
 
   { id: "requisition",         label: "Requisition",              icon: FaClipboardList,       category: 'lifecycle' },
   { id: "candidatepipeline",   label: "Candidate Pipeline",       icon: FaUserPlus,            category: 'lifecycle' },
@@ -62,7 +66,7 @@ const ALL_HR_MODULES: { id: string; label: string; icon: IconType; category?: Mo
   { id: "complianceaudit",     label: "Compliance Audit",         icon: FaClipboardCheck,      category: 'compliance' },
   { id: "riskassessment",      label: "Risk Assessment",          icon: FaExclamationTriangle, category: 'compliance' },
   { id: "compliancereport",    label: "Compliance Report",        icon: FaFileAlt,             category: 'compliance' },
-  { id: "policy",              label: "Policy Management",        icon: FaBookOpen,            category: 'compliance' },
+ 
 
   { id: "reports", label: "Reports", icon: FaChartBar },
 ];
@@ -122,7 +126,14 @@ export default function Navigation({ currentPage, setCurrentPage }: Props) {
     return () => document.removeEventListener("mousedown", h);
   }, []);
 
-  useEffect(() => { setIsMobileMenuOpen(false); setIsHRMenuOpen(false); setOpenCategory(null); }, [currentPage]);
+  // Close menus when the page changes (adjusting state during render instead of in an effect).
+  const [prevPage, setPrevPage] = useState(currentPage);
+  if (prevPage !== currentPage) {
+    setPrevPage(currentPage);
+    setIsMobileMenuOpen(false);
+    setIsHRMenuOpen(false);
+    setOpenCategory(null);
+  }
 
   const handleSignOut       = () => { logout(); navigate("/"); };
   const navTo               = (page: string) => { setCurrentPage(page); setIsHRMenuOpen(false); setOpenCategory(null); setIsMobileMenuOpen(false); };

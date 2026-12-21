@@ -427,6 +427,7 @@ export default function PolicyForm({ formData, handleInputChange, setFormData, o
 }
 
 /** Re-exported so the manager can restore the lists from a saved record the same way the form expects them. */
+// eslint-disable-next-line react-refresh/only-export-components -- shared helper is consumed by PolicyManagement.
 export const restoreLists = (rec: Record<string, unknown>) => ({
   sections: parseJson<PolicySection[]>(rec.sectionsJson, []),
   standards: parseJson<string[]>(rec.standardsJson, []),
