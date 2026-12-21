@@ -33,6 +33,7 @@ const ALL_CARDS = [
   { id:"miscbill",     title:"Miscellaneous Bill",  titleBn:"বিবিধ বিল",                  icon:FaFileInvoice,      color:"#ca8a04", bg:"#fef9c3", category:'core' as CardCategory },
   { id:"leftnotice",   title:"Left Worker Notice",  titleBn:"অনুমতি ছাড়া কাজ ছেড়ে যাওয়া", icon:FaGofore,           color:"#ef4444", bg:"#fee2e2", category:'core' as CardCategory },
   { id:"wagesgrid",    title:"Wages Grid",          titleBn:"ওয়েজেস গ্রিড",              icon:FaSitemap,          color:"#6366f1", bg:"#e0e7ff", category:'core' as CardCategory },
+  { id:"policy",       title:"Policy Management",   titleBn:"নীতি ব্যবস্থাপনা",           icon:FaBookOpen,         color:"#059669", bg:"#d1fae5", category:'core' as CardCategory },
 
   // ── Employee Lifecycle & Relations ───────────────────────────────────────
   { id:"requisition",        title:"Requisition",           titleBn:"রিকুইজিশন ফর্ম",              icon:FaClipboardList, color:"#10b981", bg:"#d1fae5", category:'lifecycle' as CardCategory },

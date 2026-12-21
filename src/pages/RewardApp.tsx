@@ -37,6 +37,7 @@ const SettingsPage            = lazy(() => import("../components/modules/setting
 const RiskAssessmentManager   = lazy(() => import("../components/modules/riskAssessment/RiskAssessmentManager"));
 const ComplianceAuditManager  = lazy(() => import("../components/modules/complianceAudit/ComplianceAuditManager"));
 const CorrectiveActionManager  = lazy(() => import("../components/modules/correctiveAction/CorrectiveActionManager"));
+const PolicyManager             = lazy(() => import("../components/modules/policyManagement/PolicyFileSystem"));
 
 // ── Skeleton loader — shown while a lazy module chunk is downloading ──────────
 // Uses CSS animation (no JS timers) so it renders instantly and is safe for
@@ -181,6 +182,7 @@ export default function RewardApp() {
                 riskassessment:   'riskassessment',
                 complianceaudit:  'complianceaudit',
                 compliancereports: 'compliancereport',
+                policy:           'policy',
               };
               const page = DB_TO_PAGE[mod] ?? mod;
               goTo(page);
@@ -205,6 +207,7 @@ export default function RewardApp() {
             {currentPage === "riskassessment" && <RiskAssessmentManager />}
             {currentPage === "complianceaudit" && <ComplianceAuditManager />}
             {currentPage === "compliancereport" && <CorrectiveActionManager />}
+            {currentPage === "policy" && <PolicyManager />}
           </Suspense>
         </ErrorBoundary>
       </RouteGuard>
