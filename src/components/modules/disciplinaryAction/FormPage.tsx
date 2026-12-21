@@ -11,7 +11,7 @@
 // Path: src/components/modules/disciplinaryAction/FormPage.tsx
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode, CSSProperties } from 'react';
 import { DateFieldDMY } from '../correctiveAction/CorrectiveActionForm';
 import type { DisciplinaryActionData } from './types';
@@ -106,6 +106,22 @@ export function FormPage({ step, title, subtitle, data, output = true, checks = 
   children: ReactNode;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  // The scroll container around the form has its own padding; a sticky `top: 0` would stop *below* it and
+  // let scrolled content show through the gap. Measure that padding and pull the bar up to the real edge
+  // (written straight to the DOM, so no state is set inside the effect).
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    if (!bar) return;
+    let el: HTMLElement | null = bar.parentElement;
+    while (el && !/(auto|scroll)/.test(getComputedStyle(el).overflowY)) el = el.parentElement;
+    const cs = el ? getComputedStyle(el) : null;
+    const t = cs ? parseFloat(cs.paddingTop) || 0 : 0;
+    const x = cs ? Math.min(parseFloat(cs.paddingLeft) || 0, parseFloat(cs.paddingRight) || 0) : 0;
+    bar.style.top = `${-t}px`;
+    bar.style.margin = `${-t}px ${-x}px 0`;
+    bar.style.paddingLeft = bar.style.paddingRight = `${Math.max(x, 12)}px`;
+  }, []);
   const [showAll, setShowAll] = useState(false);
   const [closed, setClosed] = useState<Record<string, boolean>>({});
   const [active, setActive] = useState('');
@@ -155,8 +171,8 @@ export function FormPage({ step, title, subtitle, data, output = true, checks = 
   };
 
   const bar = (
-    <div role="status" aria-live="polite" style={{
-      position: 'sticky', top: 0, zIndex: 20, margin: '-16px -20px 0', background: 'rgba(255,255,255,.97)', backdropFilter: 'blur(4px)',
+    <div ref={barRef} role="status" aria-live="polite" style={{
+      position: 'sticky', top: -16, zIndex: 20, margin: '-16px -20px 0', background: '#fff',
       borderBottom: `1px solid ${SOFT}`, boxShadow: '0 2px 8px rgba(15,23,42,.07)', padding: '8px 20px',
       display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', fontFamily: font,
     }}>
